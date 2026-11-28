@@ -1085,6 +1085,10 @@
   var filtros = filtrosVacios();
   var elegirMsg = null;
   // "Sin": palabras separadas por coma; el item que tenga alguna en su nombre no sale (lo usan los atajos).
+  // Arcano de Terrorblade "de color" (se suben con el nombre del color: Red, Gold…). El clásico es "Fractal Horns of Inner Abysm".
+  // Solo salen cuando el cliente está viendo Terrorblade (atajo TERRORBLADES, filtro de héroe o buscando "terrorblade").
+  function esTbColor(it) { return sinTildes(it.heroe) === "terrorblade" && it.rareza === "ARCANO" && sinTildes(it.nombre).indexOf("fractal horns") < 0; }
+  function verTbColor(heroe, q) { return sinTildes(heroe) === "terrorblade" || sinTildes(q).indexOf("terrorblade") >= 0; }
   function tieneExcluida(sin, nombre) { var nm = sinTildes(nombre); return String(sin || "").split(",").some(function (p) { p = sinTildes(p).trim(); return p && nm.indexOf(p) >= 0; }); }
   function sinTildes(t) { return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function fmtPrecio(n) { return "S/ " + (Math.round(Number(n) * 100) / 100).toFixed(2).replace(/\.00$/, ""); }
@@ -1199,6 +1203,7 @@
       if (isFinite(mx) && it.precio > mx) return false;
       if (q && sinTildes(it.nombre + " " + it.heroe + " " + it.tipo).indexOf(q) < 0) return false;
       if (filtros.sin && tieneExcluida(filtros.sin, it.nombre)) return false;
+      if (esTbColor(it) && !verTbColor(filtros.heroe, filtros.q)) return false;
       return true;
     });
     // Mismo item con distintas versiones (gemas, precio): una sola tarjeta con el precio más bajo, como lis-skins.
@@ -1460,6 +1465,7 @@
     if (a.rareza && it.rareza !== a.rareza) return false;
     if (a.q && sinTildes(it.nombre + " " + it.heroe + " " + it.tipo).indexOf(sinTildes(a.q)) < 0) return false;
     if (a.sin && tieneExcluida(a.sin, it.nombre)) return false;
+    if (esTbColor(it) && !verTbColor(a.heroe, a.q)) return false;
     return true;
   }
   // Sin foto propia, el atajo muestra la del item más caro que encuentra.
