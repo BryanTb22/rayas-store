@@ -1507,3 +1507,12 @@ body.hdlg-on { overflow: hidden; }
   #comprar .ibar #fi-q, #comprar .ibar .icount { grid-column: 1 / -1; }
   #comprar .ibar .ibar-filt, #comprar .ibar select { margin: 0; }
 }
+
+/* Fotos de gemas: cuadrito para subirla en el formulario y la foto en vez de la gema dibujada */
+.gform .grow-f{align-items:center}
+.gform .gfoto{flex:none;width:46px;height:46px;border-radius:10px;border:1px dashed rgba(255,255,255,.28);background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;font-size:1.1rem}
+.gform .gfoto:hover{border-color:var(--accent,#ffb020)}
+.gform .gfoto.con{border-style:solid;background:#0b1430}
+.gform .gfoto img{width:100%;height:100%;object-fit:contain}
+img.gem-ic.gem-foto{object-fit:contain;border-radius:6px;filter:drop-shadow(0 0 5px rgba(255,255,255,.18))}
+.gchip.gp img.gem-foto{margin:-1px 0}

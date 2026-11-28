@@ -311,6 +311,9 @@
     st.secciones = { items: !!(st.secciones && st.secciones.items), rifas: !(st.secciones && st.secciones.rifas === false) };
     st.yape = limpiarYape(st.yape);
     st.atajos = (Array.isArray(st.atajos) ? st.atajos : []).map(limpiarAtajo).filter(function (a) { return a.nombre; }).slice(0, 12);
+    // Fotos de gemas: se suben una vez y se repiten solas en todos los items con esa gema ("n:<nombre>" o "t:<tipo>").
+    var gfo = st.gemaFotos && typeof st.gemaFotos === "object" ? st.gemaFotos : {};
+    st.gemaFotos = {}; Object.keys(gfo).slice(0, 400).forEach(function (k) { if (/^[nt]:.{1,80}$/.test(k) && /^fs:img-[\w\-]+$/.test(String(gfo[k] || ""))) st.gemaFotos[k] = gfo[k]; });
     (function () { // Todo en soles: limpia textos guardados que aún digan "créditos"
       var lim = function (x) { return typeof x !== "string" ? x : x.replace(/\(S\/ ?1 ?= ?1 cr[eé]ditos?\)/gi, "").replace(/(\d+) cr[eé]ditos?/gi, "$1 soles").replace(/\bTus cr[eé]ditos/g, "Tu saldo").replace(/\btus cr[eé]ditos/g, "tu saldo").replace(/\bLos cr[eé]ditos/g, "El saldo").replace(/\blos cr[eé]ditos/g, "el saldo").replace(/\bcr[eé]ditos?\b/gi, "saldo").replace(/\bcupos\b/g, "tickets").replace(/\bcupo\b/g, "ticket").replace(/\bCupos\b/g, "Tickets").replace(/\bCupo\b/g, "Ticket").replace(/ {2,}/g, " "); };
       if (st.textos && typeof st.textos === "object") Object.keys(st.textos).forEach(function (k) { var v = st.textos[k]; if (typeof v === "string") st.textos[k] = lim(v); else if (Array.isArray(v)) st.textos[k] = v.map(lim); });
@@ -1843,6 +1846,18 @@
   var GEMA_COL = {
     "g-un": ["#f0a0ff", "#9b30ff"], "g-pr": ["#ff6b6b", "#6b8cff"], "g-et": ["#c9f6ff", "#3aa9e6"], "g-ki": ["#ffd27a", "#e8601c"]
   };
+  // Foto de una gema (subida por el admin): primero la de ese nombre exacto, si no la de su tipo.
+  function gemaClave(pre, x) { x = sinTildes(String(x || "").trim()); return x ? pre + x.slice(0, 80) : ""; }
+  function gemaFotoDe(g) {
+    var m = (estado && estado.gemaFotos) || {}, kn = gemaClave("n:", g && g.v), kt = gemaClave("t:", g && g.t);
+    return (kn && m[kn]) || (kt && m[kt]) || "";
+  }
+  // Icono de la gema: su foto si la tiene; si no, la gema dibujada (solo Etérea, Cinética, Prismática e Inusual).
+  function gemaIcono(g, tam) {
+    var f = gemaFotoDe(g), px = tam || 26;
+    if (f) return imgTag(f, g.v || g.t || "Gema", ' class="gem-ic gem-foto ' + gemaClase(g.t) + '" width="' + px + '" height="' + px + '"');
+    return gemaIconoHtml(g.t, px);
+  }
   function gemaIconoHtml(t, tam) {
     var c = gemaClase(t); if (!GEMA_COL[c]) return "";
     var id = "gm-" + c, col = GEMA_COL[c], px = tam || 26;
@@ -1856,13 +1871,13 @@
   }
   // Pastillas de gemas (como lis-skins): el nombre de la gema y, al pasar el mouse, su tipo.
   function gemChipsHtml(it) {
-    return gemasDe(it).map(function (g) { var ic = gemaIconoHtml(g.t, 26); return '<span class="gchip ' + gemaClase(g.t) + (ic ? ' gp' : '') + '" title="' + esc((g.v || "") + (g.t ? " · " + g.t : "")) + '">' + ic + esc(g.v || g.t) + '</span>'; }).join("");
+    return gemasDe(it).map(function (g) { var ic = gemaIcono(g, 26); return '<span class="gchip ' + gemaClase(g.t) + (ic ? ' gp' : '') + '" title="' + esc((g.v || "") + (g.t ? " · " + g.t : "")) + '">' + ic + esc(g.v || g.t) + '</span>'; }).join("");
   }
   // conOjo: en la página del item, el ojito de la previsualización sale al lado de la primera gema.
   function descripcionHtml(it, conOjo) {
     var l = gemasDe(it), ojo = conOjo ? pvOjo(it, "pill") : "";
     if (!l.length) return ojo ? '<div class="ipg-pv">' + ojo + '</div>' : "";
-    return '<div class="idesc"><b>💎 Gemas</b>' + l.map(function (g, i) { return '<div class="grow ' + gemaClase(g.t) + '">' + (gemaIconoHtml(g.t, 30) || '<span class="gdot"></span>') + '<span class="gv">' + esc(g.v || g.t) + '</span>' + (i === 0 ? ojo : '') + (g.t && g.v ? '<span class="gk">' + esc(g.t) + '</span>' : '') + '</div>'; }).join("") + '</div>';
+    return '<div class="idesc"><b>💎 Gemas</b>' + l.map(function (g, i) { return '<div class="grow ' + gemaClase(g.t) + '">' + (gemaIcono(g, 30) || '<span class="gdot"></span>') + '<span class="gv">' + esc(g.v || g.t) + '</span>' + (i === 0 ? ojo : '') + (g.t && g.v ? '<span class="gk">' + esc(g.t) + '</span>' : '') + '</div>'; }).join("") + '</div>';
   }
   // Mismo item con distintas gemas: cada uno es su propia oferta con su precio.
   function ofertasDe(it) {
@@ -2444,11 +2459,29 @@
     return '<div class="field gform"><label>💎 Gemas del item (cada versión con distinta gema lleva su propio precio)</label>' +
       '<datalist id="dl-gtipo">' + GEMA_TIPOS.map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + '</datalist>' +
       (l.length ? l.map(function (g, i) {
-        return '<div class="grow-f"><input id="it-gt-' + i + '" list="dl-gtipo" maxlength="30" placeholder="Tipo (Unusual Effect Gem)" value="' + esc(g.t) + '"><input id="it-gv-' + i + '" maxlength="60" placeholder="Nombre (Candy Caster)" value="' + esc(g.v) + '">' +
+        var gf = gemaFotoDe(g), sub = admin.subiendo === "gema" + i;
+        return '<div class="grow-f"><label class="gfoto' + (gf ? ' con' : '') + '" for="it-gfile-' + i + '" title="' + (gf ? 'Cambiar la foto de esta gema (se cambia en todos los items con esta gema)' : 'Subir foto de la gema: se guarda y sale sola en todos los items con esta gema') + '">' +
+          (sub ? '<span>…</span>' : gf ? imgTag(gf, g.v || g.t || "Gema") : '<span>📷</span>') + '</label><input id="it-gfile-' + i + '" class="gemfile" data-i="' + i + '" type="file" accept="image/*" hidden>' +
+          '<input id="it-gt-' + i + '" list="dl-gtipo" maxlength="30" placeholder="Tipo (Unusual Effect Gem)" value="' + esc(g.t) + '"><input id="it-gv-' + i + '" maxlength="60" placeholder="Nombre (Candy Caster)" value="' + esc(g.v) + '">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-a="itGemaDel" data-i="' + i + '" aria-label="Quitar gema">✕</button></div>';
-      }).join("") : '<p class="hint">Sin gemas.</p>') +
+      }).join("") + '<p class="hint">📷 Toca el cuadrito para ponerle foto a la gema. Se sube una sola vez: sale sola en todos los items con esa gema (si solo pones el tipo, la usan todas las gemas de ese tipo que no tengan foto propia).</p>' : '<p class="hint">Sin gemas.</p>') +
       '<div class="cav"><button type="button" class="btn btn-ghost btn-sm" data-a="itGemaMas" data-t="Unusual Effect Gem">+ Efecto Unusual</button><button type="button" class="btn btn-ghost btn-sm" data-a="itGemaMas" data-t="Prismatic Gem">+ Prismatic</button><button type="button" class="btn btn-ghost btn-sm" data-a="itGemaMas" data-t="Ethereal Gem">+ Etérea</button><button type="button" class="btn btn-ghost btn-sm" data-a="itGemaMas" data-t="Kinetic Gem">+ Cinética</button><button type="button" class="btn btn-ghost btn-sm" data-a="itGemaMas" data-t="">+ Otra gema</button>' +
       (F.id ? '<button type="button" class="btn btn-ghost btn-sm" data-a="itVariante">⧉ Crear otra versión (otra gema)</button>' : '') + '</div></div>';
+  }
+  // Sube la foto de una gema del formulario y la deja como predeterminada (por su nombre y, si su tipo aún no tiene, también por su tipo).
+  function gemaSubirFoto(inp) {
+    var F = admin.itemForm, i = parseInt(inp.getAttribute("data-i"), 10), fi = inp.files[0]; inp.value = "";
+    var g = F && gemasDe(F)[i]; if (!g) return;
+    var kn = gemaClave("n:", g.v), kt = gemaClave("t:", g.t);
+    if (!kn && !kt) { admin.itemMsg = "Escribe primero el tipo o el nombre de la gema, y luego sube su foto."; render(); return; }
+    admin.subiendo = "gema" + i; admin.itemMsg = ""; render();
+    subirImagen(fi, 256).then(function (ref) {
+      estado.gemaFotos = estado.gemaFotos || {};
+      if (kn) estado.gemaFotos[kn] = ref;
+      if (kt && (!kn || !estado.gemaFotos[kt])) estado.gemaFotos[kt] = ref;
+      admin.subiendo = null; admin.itemMsg = "Foto de la gema guardada: ya sale en todos los items con " + (g.v || g.t) + ".";
+      marcarSucio(); publicar(); hidratarImgs();
+    }).catch(function (e) { admin.subiendo = null; admin.itemMsg = (e && e.message) || "No se pudo subir la foto."; render(); });
   }
   function gemasAString(l) { return l.map(function (g) { var t = String(g.t || "").trim(), v = String(g.v || "").trim(); return t ? (t + ":" + (v ? " " + v : "")) : v; }).filter(Boolean).join("\n"); }
   /* ---- Items que ya existen: sumar unidades o crear otra versión sin repetir todo ---- */
@@ -4987,6 +5020,7 @@
     if (filtroEvento(ev.target) || stockEvento(ev.target, ev.type) || formItemEvento(ev.target) || ventaEvento(ev.target)) return;
     if (ev.target.id === "sk-file" && ev.target.files && ev.target.files[0]) { stkFoto(ev.target); return; }
     if (ev.target.id === "it-pvfile" && ev.target.files && ev.target.files.length) { var pvf = ev.target.files; pvSubir(pvf); ev.target.value = ""; return; }
+    if (ev.target.classList && ev.target.classList.contains("gemfile") && ev.target.files && ev.target.files[0]) { gemaSubirFoto(ev.target); return; }
     if (ev.target.classList && ev.target.classList.contains("itfile") && ev.target.files && ev.target.files[0]) {
       var fi = ev.target.files[0]; ev.target.value = "";
       editorFoto(fi).then(function (listo) {
