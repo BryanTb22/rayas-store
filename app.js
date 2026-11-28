@@ -1838,8 +1838,8 @@
       '<p class="hint">' + [it.rareza, it.calidad, it.tipo, it.heroe, it.ranura].filter(Boolean).map(esc).join(' · ') + '</p>' + estilosHtml(it) + descripcionHtml(it) +
       '<p class="resumen">Precio: <b>' + fmtPrecio(it.precio) + '</b></p>' + steamHtml(it, true) +
       (agot ? '<p class="hint" style="color:var(--danger)">Este item está agotado.</p>' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>'));
-    var btns = agot ? '' : ('<button class="btn btn-fuchsia" type="button" data-a="itCred" data-id="' + esc(it.id) + '">💎 Pagar con tu saldo (' + fmtPrecio(cred) + ')</button>' +
-      (contactos().length ? '<button class="btn btn-yellow" type="button" data-a="itWsp" data-id="' + esc(it.id) + '">💬 Comprar por WhatsApp</button>' : ''));
+    var btns = agot ? '' : ((contactos().length ? '<button class="btn btn-wsp" type="button" data-a="itWsp" data-id="' + esc(it.id) + '">💬 Comprar por WhatsApp</button>' : '') +
+      '<button class="btn btn-fuchsia" type="button" data-a="itCred" data-id="' + esc(it.id) + '">💎 Pagar con tu saldo (' + fmtPrecio(cred) + ')</button>');
     return { h: h, btns: btns };
   }
   function lineasDesc(it) { return String(it.descripcion || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -1974,8 +1974,9 @@
       '<div class="cartot-r tot"><span>Total a pagar con saldo</span><b>' + fmtPrecio(T.cred) + '</b></div>' +
       (saldo !== null ? '<div class="cartot-r"><span>Tu saldo</span><span>' + fmtPrecio(saldo) + '</span></div>' +
         (falta > 0 ? '<p class="cartot-aviso">Te faltan <b>' + fmtPrecio(falta) + '</b>. Recarga saldo o pídelo por WhatsApp.</p>' : '<div class="cartot-r"><span>Te quedarían</span><span>' + fmtPrecio(saldo - T.cred) + '</span></div>') : '<p class="cartot-aviso">Para pagar con tu saldo entra a tu cuenta.</p>') + '</div>';
-    var btns = '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu saldo (' + fmtPrecio(T.cred) + ')</button>' +
-      (contactos().length ? '<button class="btn btn-yellow" type="button" data-a="carWsp">💬 Pedir por WhatsApp</button>' : '') +
+    // WhatsApp primero y en verde; debajo, pagar con saldo.
+    var btns = (contactos().length ? '<button class="btn btn-wsp" type="button" data-a="carWsp">💬 Pedir por WhatsApp</button>' : '') +
+      '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu saldo (' + fmtPrecio(T.cred) + ')</button>' +
       '<button class="btn btn-ghost btn-sm" type="button" data-a="carVaciar">Vaciar</button>' + cerrar;
     return { h: h, btns: btns };
   }

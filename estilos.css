@@ -1521,3 +1521,7 @@ img.gem-ic.gem-foto{object-fit:contain;border-radius:6px;filter:drop-shadow(0 0 
 .icard .ithumb .igems{position:absolute;left:6px;bottom:6px;z-index:2;display:flex;gap:4px}
 .icard .ithumb .igem{width:32px;height:32px;border-radius:7px;background:rgba(6,10,26,.78);border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .icard .ithumb .igem img.gem-foto{position:static;inset:auto;width:26px;height:26px;max-width:26px;max-height:26px;object-fit:contain}
+
+/* Botón de WhatsApp (verde), primero en el carrito y en "Comprar ahora" */
+.btn.btn-wsp{background:linear-gradient(180deg,#3ee07e,#25d366 55%,#1aa851);color:#04220f;border-color:transparent;box-shadow:0 6px 20px rgba(37,211,102,.3)}
+.btn.btn-wsp:hover{filter:brightness(1.07)}
