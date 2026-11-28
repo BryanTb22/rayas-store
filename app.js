@@ -1762,7 +1762,7 @@
     if (!isFinite(precio) || precio <= 0) return fallo("Pon un precio mayor a 0.");
     if (!isFinite(stock) || stock < 0) stock = 0;
     var it = Object.assign({}, F, { id: ed.id, nombre: String(F.nombre).trim(), precio: Math.round(precio * 100) / 100, stock: stock, heroe: String(F.heroe || "").trim(), ranura: String(F.ranura || "").trim(), calidad: String(F.calidad || "").trim(),
-      estilos: Number(F.estilos) || 0, estOk: Number(F.estilos) > 0 ? estilosOkLista(F).join(",") : "", descripcion: gemasAString(gemasDe(F).filter(function (g) { return g.v; })).slice(0, 600), activo: F.activo !== false, cooldownHasta: enCooldown(F) ? new Date(cdMs(F)).toISOString() : "" });
+      estilos: Number(F.estilos) || 0, estOk: Number(F.estilos) > 0 ? estilosOkLista(F).join(",") : "", descripcion: gemasAString(gemasDe(F).filter(function (g) { return g.v || g.t; })).slice(0, 600), activo: F.activo !== false, cooldownHasta: enCooldown(F) ? new Date(cdMs(F)).toISOString() : "" });
     ed.guardando = true; ed.msg = ""; pintarStock();
     fsPedir("rayas_items/" + encodeURIComponent(it.id), { method: "PATCH", body: JSON.stringify(itemAFields(it)) }).then(function (r) {
       if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Tu sesión no tiene permiso. Vuelve a entrar." : "No se pudo guardar (" + r.status + ").");
@@ -1849,8 +1849,11 @@
   // Foto de una gema (subida por el admin): primero la de ese nombre exacto, si no la de su tipo.
   function gemaClave(pre, x) { x = sinTildes(String(x || "").trim()); return x ? pre + x.slice(0, 80) : ""; }
   function gemaFotoDe(g) {
-    var m = (estado && estado.gemaFotos) || {}, kn = gemaClave("n:", g && g.v), kt = gemaClave("t:", g && g.t);
-    return (kn && m[kn]) || (kt && m[kt]) || "";
+    // También sirve si el nombre se escribió en la casilla del tipo (o al revés).
+    var m = (estado && estado.gemaFotos) || {}, v = g && g.v, t = g && g.t;
+    var l = [gemaClave("n:", v), gemaClave("t:", v), gemaClave("n:", t), gemaClave("t:", t)];
+    for (var i = 0; i < l.length; i++) if (l[i] && m[l[i]]) return m[l[i]];
+    return "";
   }
   // Icono de la gema: su foto si la tiene; si no, la gema dibujada (solo Etérea, Cinética, Prismática e Inusual).
   function gemaIcono(g, tam) {
@@ -2618,7 +2621,7 @@
     if (!isFinite(precio) || precio <= 0) { admin.itemMsg = "Pon un precio mayor a 0."; render(); return; }
     if (!isFinite(stock) || stock < 0) stock = 1;
     var it = { id: F.id || ("it-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)), nombre: F.nombre.trim(), img: F.img, precio: Math.round(precio * 100) / 100, stock: stock,
-      tipo: F.tipo, heroe: F.heroe.trim(), ranura: F.ranura.trim(), rareza: F.rareza, calidad: F.calidad.trim(), estilos: Number(F.estilos) || 0, estOk: Number(F.estilos) > 0 ? estilosOkLista(F).join(",") : "", descripcion: gemasAString(gemasDe(F).filter(function (g) { return g.v; })).slice(0, 600), steamUsd: Number(F.steamUsd) || 0, steamAct: F.steamAct || "", activo: F.activo, creado: F.creado || new Date().toISOString(),
+      tipo: F.tipo, heroe: F.heroe.trim(), ranura: F.ranura.trim(), rareza: F.rareza, calidad: F.calidad.trim(), estilos: Number(F.estilos) || 0, estOk: Number(F.estilos) > 0 ? estilosOkLista(F).join(",") : "", descripcion: gemasAString(gemasDe(F).filter(function (g) { return g.v || g.t; })).slice(0, 600), steamUsd: Number(F.steamUsd) || 0, steamAct: F.steamAct || "", activo: F.activo, creado: F.creado || new Date().toISOString(),
       cooldownHasta: enCooldown(F) ? new Date(cdMs(F)).toISOString() : "", previas: pvLista(F) };
     admin.itemGuardando = true; admin.itemMsg = ""; render();
     fsPedir("rayas_items/" + encodeURIComponent(it.id), { method: "PATCH", body: JSON.stringify(itemAFields(it)) }).then(function (r) {
