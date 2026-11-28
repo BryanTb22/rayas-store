@@ -1248,11 +1248,18 @@
       '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>';
   }
   function dtoSteam(it) { var sol = steamSoles(it); return sol && it.precio > 0 && it.precio < sol ? Math.round((1 - it.precio / sol) * 100) : 0; }
+  // Gemas en la tarjeta del catálogo (abajo a la izquierda de la foto): su foto o la gema dibujada, como en lis-skins.
+  function gemasCardHtml(it) {
+    var h = gemasDe(it).slice(0, 4).map(function (g) {
+      var ic = gemaIcono(g, 26); return ic ? '<span class="igem" title="' + esc((g.v || g.t) + (g.t && g.v ? " · " + g.t : "")) + '">' + ic + '</span>' : '';
+    }).join("");
+    return h ? '<span class="igems">' + h + '</span>' : '';
+  }
   function itemCardHtml(it) {
     var agot = it.stock <= 0, col = colorRareza(it.rareza), cd = !agot && enCooldown(it), n = it._tot || it.stock, dto = agot ? 0 : dtoSteam(it);   // cd = todas sus unidades disponibles están en cooldown
     return '<article class="icard' + (agot ? ' agot' : '') + (cd ? ' cd' : '') + (it.activo ? '' : ' oculto') + '" data-a="itVer" data-id="' + esc(it.id) + '" tabindex="0" role="button" aria-label="Ver ' + esc(it.nombre) + '">' +
       '<div class="ithumb" style="--rar:' + col + '">' + (imgTag(it.img, it.nombre, ' loading="lazy"') || '<span class="sinfoto">Sin foto</span>') +
-      (agot ? '<span class="itag agotado">Agotado</span>' : (n > 1 ? '<span class="itag">x' + n + '</span>' : '')) + (cd ? '<span class="itag cdtag">🔒 Cooldown</span>' : '') + (it.activo ? '' : '<span class="itag oc">Oculto</span>') + '</div>' +
+      (agot ? '<span class="itag agotado">Agotado</span>' : (n > 1 ? '<span class="itag">x' + n + '</span>' : '')) + (cd ? '<span class="itag cdtag">🔒 Cooldown</span>' : '') + (it.activo ? '' : '<span class="itag oc">Oculto</span>') + gemasCardHtml(it) + '</div>' +
       (admin.puede ? '<div class="itadmb"><button type="button" class="btn btn-ghost btn-sm" data-a="itEditar" data-id="' + esc(it.id) + '" aria-label="Editar">✎</button>' + (admin.itemDel === it.id ? '<button type="button" class="btn btn-sm itdel" data-a="itBorrarSi" data-id="' + esc(it.id) + '">¿Quitar? Sí</button>' : '<button type="button" class="btn btn-ghost btn-sm" data-a="itBorrar" data-id="' + esc(it.id) + '" aria-label="Quitar">🗑</button>') + '</div>' : '') +
       '<div class="ibody"><h4 title="' + esc(it.nombre) + '">' + esc(it.nombre) + '</h4>' +
       '<div class="iprice"><b>' + (it._desde ? '<small class="desde">desde</small> ' : '') + fmtPrecio(it.precio) + '</b>' + (dto ? '<span class="idto" title="Más barato que en el Mercado de Steam">-' + dto + '%</span>' : '') +
