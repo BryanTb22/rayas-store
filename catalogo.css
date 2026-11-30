@@ -227,6 +227,10 @@ html #comprar.cat-item .ipg-foto img.cuad { width: 100%; max-width: 100%; height
 .atj-mas { border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent); background: none; }
 .atj-mas .atj-n { background: none; color: var(--muted); }
 .atj-ed { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(5,8,25,.85); color: #fff; font-size: 15px; cursor: pointer; }
+.atj-mov { position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; }
+.atj-mov button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(5,8,25,.85); color: #fff; font-size: 12px; cursor: pointer; }
+.atj-mov button:hover { background: var(--yellow); color: #14161f; }
+.atj-ini { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
 .atj-form { margin: 0 0 18px; }
 .atj-form > .in { padding: 14px 16px; }
 .atj-form .hint { margin: 4px 0 12px; text-align: left; }

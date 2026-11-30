@@ -297,7 +297,7 @@
     a = a && typeof a === "object" ? a : {};
     var s = function (v, n) { return typeof v === "string" ? v.trim().slice(0, n) : ""; };
     return { id: s(a.id, 20) || "a" + Math.random().toString(36).slice(2, 9), nombre: s(a.nombre, 24), img: /^fs:img-[\w\-]+$/.test(String(a.img || "")) ? a.img : "",
-      color: /^#[0-9a-f]{6}$/i.test(String(a.color || "")) ? a.color : "#e5484d", q: s(a.q, 40), tipo: s(a.tipo, 30), heroe: s(a.heroe, 40), rareza: s(a.rareza, 20), sin: s(a.sin, 80) };
+      color: /^#[0-9a-f]{6}$/i.test(String(a.color || "")) ? a.color : "#e5484d", q: s(a.q, 40), tipo: s(a.tipo, 30), heroe: s(a.heroe, 40), rareza: s(a.rareza, 20), sin: s(a.sin, 80), accion: a.accion === "heroes" ? "heroes" : "" };
   }
   function normalizar(st) {
     st = st && typeof st === "object" ? st : {};
@@ -1486,6 +1486,7 @@
     return m ? m.img : "";
   }
   function atajoActivo(a) {
+    if (a.accion === "heroes") return !!filtros.heroe;
     return filtros.q === a.q && filtros.sin === (a.sin || "") && filtros.tipo === a.tipo && sinTildes(filtros.heroe) === sinTildes(a.heroe) && filtros.rareza.join("|") === (a.rareza || "") && !filtros.calidad.length && !filtros.ranura.length && !filtros.min && !filtros.max;
   }
   function atajoTexto(hex) {   // letra oscura sobre colores claros
@@ -1496,7 +1497,9 @@
     var f = atajoFoto(a);
     return '<div class="atj-w"><button type="button" class="atj' + (k >= 0 && atajoActivo(a) ? ' on' : '') + '"' + (k >= 0 ? ' data-a="atajo" data-i="' + k + '"' : ' tabindex="-1"') + ' style="--atj:' + esc(a.color) + ';--atj-t:' + atajoTexto(a.color) + '">' +
       '<span class="atj-f">' + (f ? imgTag(f, "", ' loading="lazy"') : '') + '</span><span class="atj-n">' + esc(a.nombre || "Nombre") + '</span></button>' +
-      (admin.puede && k >= 0 ? '<button type="button" class="atj-ed" data-a="atjEditar" data-i="' + k + '" aria-label="Editar atajo ' + esc(a.nombre) + '" title="Editar">✎</button>' : '') + '</div>';
+      (admin.puede && k >= 0 ? '<button type="button" class="atj-ed" data-a="atjEditar" data-i="' + k + '" aria-label="Editar atajo ' + esc(a.nombre) + '" title="Editar">✎</button>' +
+        '<span class="atj-mov">' + (k > 0 ? '<button type="button" data-a="atjMoverRapido" data-i="' + k + '" data-d="-1" aria-label="Mover ' + esc(a.nombre) + ' a la izquierda" title="Mover a la izquierda">◀</button>' : '') +
+        (k < estado.atajos.length - 1 ? '<button type="button" data-a="atjMoverRapido" data-i="' + k + '" data-d="1" aria-label="Mover ' + esc(a.nombre) + ' a la derecha" title="Mover a la derecha">▶</button>' : '') + '</span>' : '') + '</div>';
   }
   function atajosHtml() {
     var l = estado.atajos || [];
@@ -1506,40 +1509,43 @@
       (admin.puede && admin.atj ? atajoFormHtml() : '');
   }
   function atajoFormHtml() {
-    var A = admin.atj, F = A.F, nuevo = A.i < 0, n = items.lista.filter(function (it) { return it.activo && atajoCoincide(F, it); }).length;
+    var A = admin.atj, F = A.F, nuevo = A.i < 0, hr = F.accion === "heroes", n = items.lista.filter(function (it) { return it.activo && atajoCoincide(F, it); }).length;
     var c = function (id, lab, h) { return '<div class="field"><label for="' + id + '">' + lab + '</label>' + h + '</div>'; };
     return '<div class="atj-form frame"><div class="in"><b>' + (nuevo ? 'Nuevo atajo' : 'Editar atajo') + '</b>' +
-      '<p class="hint">El atajo es un botón con foto. Al tocarlo, el cliente ve solo los items que cumplen lo que elijas aquí. Llena al menos una de las 4 opciones de "Qué muestra".</p>' +
+      '<p class="hint">' + (hr ? 'Al tocarlo se abre la lista de héroes ("Elige un héroe") y el cliente ve los items del héroe que escoja.' : 'El atajo es un botón con foto. Al tocarlo, el cliente ve solo los items que cumplen lo que elijas aquí. Llena al menos una de las 4 opciones de "Qué muestra".') + '</p>' +
       '<div class="atj-cols"><div class="atj-prev">' + atajoCuadro(F, -1) +
       '<label class="btn btn-ghost btn-sm">' + (A.subiendo ? 'Subiendo…' : '📷 Subir foto') + '<input type="file" class="atjfile" accept="image/*" hidden' + (A.subiendo ? ' disabled' : '') + '></label>' +
       (F.img ? '<button type="button" class="btn btn-ghost btn-sm" data-a="atjSinFoto">Quitar foto</button>' : '<span class="hint">Sin foto usa la del item más caro.</span>') + '</div>' +
       '<div class="atj-campos">' +
       c("atj-nombre", "Nombre del atajo", '<input id="atj-nombre" type="text" maxlength="24" placeholder="Ej. Arcanas" value="' + esc(F.nombre) + '">') +
       c("atj-color", "Color", '<input id="atj-color" type="color" value="' + esc(F.color) + '">') +
-      '<div class="atj-sub">Qué muestra</div>' +
+      c("atj-accion", "Al tocarlo", '<select id="atj-accion"><option value=""' + (hr ? '' : ' selected') + '>Muestra items filtrados</option><option value="heroes"' + (hr ? ' selected' : '') + '>Abre la lista de héroes</option></select>') +
+      (hr ? '' : '<div class="atj-sub">Qué muestra</div>' +
       c("atj-rareza", "Rareza", '<select id="atj-rareza">' + opciones(LISTA_RAREZAS.filter(Boolean), F.rareza, "Todas") + '</select>') +
       c("atj-tipo", "Tipo", '<select id="atj-tipo">' + opciones(ITEM_TIPOS, F.tipo, "Todos") + '</select>') +
       c("atj-heroe", "Héroe", '<select id="atj-heroe">' + opciones(distintos("heroe", HEROES_DOTA), F.heroe, "Todos") + '</select>') +
       c("atj-q", "Palabra en el nombre", '<input id="atj-q" type="text" maxlength="40" placeholder="Ej. crimson" value="' + esc(F.q) + '">') +
-      c("atj-sin", "No mostrar los que digan", '<input id="atj-sin" type="text" maxlength="80" placeholder="Ej. pique, otro nombre" value="' + esc(F.sin) + '">') +
+      c("atj-sin", "No mostrar los que digan", '<input id="atj-sin" type="text" maxlength="80" placeholder="Ej. pique, otro nombre" value="' + esc(F.sin) + '">')) +
       '</div></div>' +
-      '<p class="hint atj-cuenta">' + (F.q || F.tipo || F.heroe || F.rareza ? 'Con esto salen <b>' + n + '</b> items.' + (n ? '' : ' Revisa las opciones: ahora mismo no saldría ninguno.') : 'Todavía no eliges qué muestra.') + '</p>' +
+      (hr ? '' : '<p class="hint atj-cuenta">' + (F.q || F.tipo || F.heroe || F.rareza ? 'Con esto salen <b>' + n + '</b> items.' + (n ? '' : ' Revisa las opciones: ahora mismo no saldría ninguno.') : 'Todavía no eliges qué muestra.') + '</p>') +
       (A.msg ? '<p class="msg err">' + esc(A.msg) + '</p>' : '') +
       '<div class="atj-btns"><button type="button" class="btn btn-yellow btn-sm" data-a="atjGuardar">Guardar y publicar</button>' +
-      (nuevo ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-a="atjMover" data-d="-1"' + (A.i <= 0 ? ' disabled' : '') + '>← Mover</button><button type="button" class="btn btn-ghost btn-sm" data-a="atjMover" data-d="1"' + (A.i >= estado.atajos.length - 1 ? ' disabled' : '') + '>Mover →</button><button type="button" class="btn btn-ghost btn-sm atj-borrar" data-a="atjBorrar">🗑 Borrar</button>') +
+      (nuevo ? '<label class="atj-ini"><input type="checkbox" id="atj-primero"' + (A.primero ? ' checked' : '') + '> Ponerlo primero</label>' : '<button type="button" class="btn btn-ghost btn-sm" data-a="atjMover" data-d="-99"' + (A.i <= 0 ? ' disabled' : '') + '>⇤ Al inicio</button><button type="button" class="btn btn-ghost btn-sm" data-a="atjMover" data-d="-1"' + (A.i <= 0 ? ' disabled' : '') + '>← Mover</button><button type="button" class="btn btn-ghost btn-sm" data-a="atjMover" data-d="1"' + (A.i >= estado.atajos.length - 1 ? ' disabled' : '') + '>Mover →</button><button type="button" class="btn btn-ghost btn-sm atj-borrar" data-a="atjBorrar">🗑 Borrar</button>') +
       '<button type="button" class="btn btn-ghost btn-sm" data-a="atjCancelar">Cancelar</button></div></div></div>';
   }
   // Pasa lo escrito en el formulario a admin.atj.F (antes de redibujar o guardar).
   function atajoLeer() {
     var A = admin.atj; if (!A) return;
     var v = function (id) { var el = document.getElementById(id); return el ? el.value : null; };
-    ["nombre", "color", "q", "sin", "tipo", "heroe", "rareza"].forEach(function (k) { var x = v("atj-" + k); if (x !== null) A.F[k] = x; });
+    ["nombre", "color", "q", "sin", "tipo", "heroe", "rareza", "accion"].forEach(function (k) { var x = v("atj-" + k); if (x !== null) A.F[k] = x; });
+    var pr = document.getElementById("atj-primero"); if (pr) A.primero = pr.checked;
     A.F = limpiarAtajo(A.F);
   }
   function atajoClick(a, t) {
     var A = admin.atj, i = Number(t.getAttribute("data-i"));
     if (a === "atajo") {
       var at = estado.atajos[i]; if (!at) return true;
+      if (at.accion === "heroes") { selHeroe.modo = "comprar"; selHeroe.limpiar = true; abrirHeroes(); return true; }
       var act = atajoActivo(at), ord = filtros.orden;
       filtros = filtrosVacios(); filtros.orden = ord; avisoNuevoItem = false;
       if (!act) { filtros.q = at.q; filtros.sin = at.sin || ""; filtros.tipo = at.tipo; filtros.heroe = at.heroe; filtros.rareza = at.rareza ? [at.rareza] : []; }
@@ -1547,21 +1553,27 @@
     }
     if (a.indexOf("atj") !== 0) return false;
     if (!admin.puede) return true;
+    if (a === "atjMoverRapido") {
+      var dd = Number(t.getAttribute("data-d")), jj = i + dd, L = estado.atajos;
+      if (L[i] && jj >= 0 && jj < L.length) { var tt = L[i]; L[i] = L[jj]; L[jj] = tt; if (admin.atj && admin.atj.i === i) admin.atj.i = jj; else if (admin.atj && admin.atj.i === jj) admin.atj.i = i; marcarSucio(); publicar(); return true; }
+      render(); return true;
+    }
     if (a === "atjNuevo") admin.atj = { i: -1, F: limpiarAtajo({ color: ATJ_COLORES[estado.atajos.length % ATJ_COLORES.length] }), msg: "" };
     else if (a === "atjEditar") admin.atj = estado.atajos[i] ? { i: i, F: clone(estado.atajos[i]), msg: "" } : null;
     else if (a === "atjCancelar") admin.atj = null;
     else if (A && a === "atjSinFoto") { atajoLeer(); admin.atj.F.img = ""; }
     else if (A && a === "atjBorrar") { estado.atajos.splice(A.i, 1); admin.atj = null; marcarSucio(); publicar(); return true; }
     else if (A && a === "atjMover") {
-      var d = Number(t.getAttribute("data-d")), j = A.i + d;
+      var d = Number(t.getAttribute("data-d")), j = d === -99 ? 0 : A.i + d;
+      if (d === -99 && A.i > 0) { atajoLeer(); estado.atajos.unshift(estado.atajos.splice(A.i, 1)[0]); A.i = 0; marcarSucio(); publicar(); return true; }
       if (j >= 0 && j < estado.atajos.length) { var tmp = estado.atajos[A.i]; estado.atajos[A.i] = estado.atajos[j]; estado.atajos[j] = tmp; A.i = j; marcarSucio(); publicar(); return true; }
     }
     else if (A && a === "atjGuardar") {
       atajoLeer(); A = admin.atj; var F = A.F;
       if (!F.nombre) A.msg = "Ponle un nombre al atajo.";
-      else if (!(F.q || F.tipo || F.heroe || F.rareza)) A.msg = "Elige qué muestra: rareza, tipo, héroe o una palabra.";
+      else if (F.accion !== "heroes" && !(F.q || F.tipo || F.heroe || F.rareza)) A.msg = "Elige qué muestra: rareza, tipo, héroe o una palabra.";
       else if (A.subiendo) A.msg = "Espera a que termine de subir la foto.";
-      else { if (A.i < 0) estado.atajos.push(F); else estado.atajos[A.i] = F; admin.atj = null; marcarSucio(); publicar(); return true; }
+      else { if (A.i < 0) estado.atajos[A.primero ? "unshift" : "push"](F); else estado.atajos[A.i] = F; admin.atj = null; marcarSucio(); publicar(); return true; }
     }
     render(); return true;
   }
@@ -1576,7 +1588,7 @@
       }).catch(function (e) { if (admin.atj) { admin.atj.subiendo = false; admin.atj.msg = (e && e.message) || "No se pudo subir la foto."; } render(); });
       return true;
     }
-    if (/^atj-(color|tipo|heroe|rareza)$/.test(el.id || "")) { atajoLeer(); render(); return true; }
+    if (/^atj-(color|tipo|heroe|rareza|accion)$/.test(el.id || "")) { atajoLeer(); render(); return true; }
     return false;
   }
   // Nombre y palabra: se actualiza la muestra mientras escribe, sin redibujar (redibujar al salir del campo se comería el clic en "Guardar").
@@ -4667,11 +4679,12 @@
         filtros.pag = 0; render(); sincHash(); break;
       case "itReset": avisoNuevoItem = false; var ordenR = filtros.orden; filtros = filtrosVacios(); filtros.orden = ordenR; filtCel = false; render(); sincHash(); break;
       // columna de filtros estilo LIS Skins
-      case "fHeroe": if (filtros.heroe) { filtros.heroe = ""; filtros.pag = 0; pintarFiltros(); sincHash(); } else { selHeroe.modo = "comprar"; abrirHeroes(); } break;
+      case "fHeroe": if (filtros.heroe) { filtros.heroe = ""; filtros.pag = 0; pintarFiltros(); sincHash(); } else { selHeroe.modo = "comprar"; selHeroe.limpiar = false; abrirHeroes(); } break;
       case "vHeroe": if (ven.f.heroe) { ven.f.heroe = ""; venPintar(); } else { selHeroe.modo = "vender"; abrirHeroes(); } break;
       case "fCel": filtCel = !filtCel; var fa = document.querySelector(".cat .ifilt.ml"); if (fa) fa.classList.toggle("abierto", filtCel); document.body.classList.toggle("ifilt-on", filtCel); break;
       case "hElegir":
         if (selHeroe.modo === "vender") { ven.f.heroe = t.getAttribute("data-v") || ""; cerrarHeroes(); venPintar(); break; }
+        if (selHeroe.limpiar) { var ordH = filtros.orden; filtros = filtrosVacios(); filtros.orden = ordH; avisoNuevoItem = false; selHeroe.limpiar = false; render(); }
         filtros.heroe = t.getAttribute("data-v") || ""; filtros.pag = 0; cerrarHeroes(); pintarFiltros(); sincHash(); break;
       case "itRecargar": cargarItems(true); render(); break;
       case "hAttr": selHeroe.attr = t.getAttribute("data-v") || ""; pintarHeroes(); break;
