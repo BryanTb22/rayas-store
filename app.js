@@ -1184,7 +1184,7 @@
         items.cargando = false;
         if (yaPintado === true) return;            // lo guardado ya era lo último: no hace falta redibujar
         if (!guardado) aplicarRutaCatalogo();      // primera vez: igual que antes
-        render();
+        render(); aplicarScrollCatalogo();         // si se recargó en la página 6, baja a donde estaba
       });
   }
   function heroeCoincide(h) {
@@ -1272,7 +1272,8 @@
     var g = document.querySelector(GRID_SEL); if (!g) return;
     var v = getComputedStyle(g).gridTemplateColumns; if (!v || v === "none") return;
     var n = v.split(" ").filter(Boolean).length;
-    if (n && n !== GRID_COLS) { var antes = porPagina(); GRID_COLS = n; filtros.pag = Math.floor(filtros.pag * antes / porPagina()); render(); hidratarImgs(); }
+    // La primera medida no mueve la página (si no, la página recordada al recargar cambiaría de 6 a 5).
+    if (n && n !== GRID_COLS) { var antes = porPagina(), primera = !GRID_COLS; GRID_COLS = n; if (!primera) filtros.pag = Math.floor(filtros.pag * antes / porPagina()); render(); hidratarImgs(); }
   }
   (function () { var t; window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(medirCols, 150); }); })();
 
@@ -1426,7 +1427,46 @@
     var fc = document.getElementById("filtCount"); if (fc) { var n = chipsActivos().filter(function (c) { return c[0] !== "q"; }).length; fc.textContent = n ? n : ""; }
     g.innerHTML = gridItemsHtml(); hidratarImgs();
     var c = document.getElementById("itemsCuenta"); if (c) c.textContent = items.cargado ? itemsFiltrados().length + " items" : "";
+    guardarCatalogo();
   }
+  /* ===== Recordar dónde estaba el cliente en el catálogo: búsqueda, filtros, página y altura =====
+     Se guarda en sessionStorage (solo esta pestaña). Así, al recargar o al volver de un item,
+     sigue en la misma página y a la misma altura en vez de volver a la página 1. */
+  var CAT_GUARDA = TD.id + "_catalogo_v1", catScroll = null;
+  function guardarCatalogo() {
+    if (vistaActual !== "comprar" || idItemHash() || !items.cargado || catScroll !== null) return;
+    try { sessionStorage.setItem(CAT_GUARDA, JSON.stringify({ r: rutaCatalogo(filtros.tipo, filtros.heroe), f: filtros, y: Math.round(window.scrollY || 0) })); } catch (e) { /* sin permiso: no pasa nada */ }
+  }
+  // Vuelve a poner lo guardado si es de la misma ruta (#comprar, #comprar/wearable/…). Devuelve true si restauró.
+  function restaurarCatalogo(ruta) {
+    var s = null;
+    try { s = JSON.parse(sessionStorage.getItem(CAT_GUARDA) || "null"); } catch (e) { s = null; }
+    if (!s || !s.f || s.r !== (ruta || rutaCatalogo(filtros.tipo, filtros.heroe))) return false;
+    var v = filtrosVacios();
+    Object.keys(v).forEach(function (k) {
+      var x = s.f[k];
+      if (Array.isArray(v[k])) { if (Array.isArray(x)) filtros[k] = x.filter(function (e) { return typeof e === "string"; }); }
+      else if (k === "pag") filtros.pag = Math.max(0, Math.floor(Number(x) || 0));
+      else if (typeof x === "string") filtros[k] = x;
+    });
+    catScroll = Math.max(0, Number(s.y) || 0);
+    return true;
+  }
+  // Baja a la altura guardada cuando la lista ya está dibujada (espera a que se midan las columnas).
+  function aplicarScrollCatalogo() {
+    if (catScroll === null || !items.cargado) return;
+    setTimeout(function () {
+      if (catScroll === null) return;
+      var y = catScroll; catScroll = null;
+      if (vistaActual === "comprar" && !idItemHash()) window.scrollTo(0, y);
+      guardarCatalogo();
+    }, 80);
+  }
+  (function () {
+    var t;
+    window.addEventListener("scroll", function () { clearTimeout(t); t = setTimeout(guardarCatalogo, 200); }, { passive: true });
+    window.addEventListener("pagehide", guardarCatalogo);
+  })();
   /* ===== Rutas por niveles, como lis-skins: #comprar/<tipo>/<héroe> ===== */
   function slug(t) { return sinTildes(String(t || "")).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
   function rutaCatalogo(tipo, heroe) {
@@ -1435,11 +1475,12 @@
   function aplicarRutaCatalogo() {
     var m = String(location.hash || "").match(/^#\/?comprar\/([^\/?]*)(?:\/([^\/?]*))?/);
     if (!m) return false;
-    var a = decodeURIComponent(m[1] || ""), b = decodeURIComponent(m[2] || "");
+    var a = decodeURIComponent(m[1] || ""), b = decodeURIComponent(m[2] || ""), antesT = filtros.tipo, antesH = filtros.heroe;
     filtros.tipo = ""; filtros.heroe = "";
     ITEM_TIPOS.forEach(function (t) { if (slug(t) === a) filtros.tipo = t; });
     if (b) distintos("heroe", HEROES_DOTA).forEach(function (h) { if (slug(h) === b) filtros.heroe = h; });
-    filtros.pag = 0; return true;
+    if (filtros.tipo !== antesT || filtros.heroe !== antesH) filtros.pag = 0;   // misma ruta: se queda en su página
+    return true;
   }
   // Deja la dirección de la barra igual a los filtros (sin recargar ni ensuciar el historial).
   function sincHash() {
@@ -4692,7 +4733,7 @@
       case "itPag": filtros.pag = Math.max(0, Number(t.getAttribute("data-p")) || 0); pintarItems(); var gp = document.getElementById("itemsGrid"); if (gp && gp.scrollIntoView) gp.scrollIntoView({ block: "start", behavior: "smooth" }); break;
       case "stRefrescar": steamRefrescar(); break;
       case "irSteam": break; // el enlace se abre solo; no abre la ficha del item
-      case "itVer": location.hash = "item/" + encodeURIComponent(t.getAttribute("data-id")); break;
+      case "itVer": guardarCatalogo(); location.hash = "item/" + encodeURIComponent(t.getAttribute("data-id")); break;
       case "stkEd": var rEd = t.closest(".stk-row"); if (rEd) stkEdAbrir(rEd.getAttribute("data-id")); break;
       case "stkEdCerrar": stk.ed = null; pintarStock(); break;
       case "stkEdGuardar": stkEdGuardar(); break;
@@ -5411,7 +5452,11 @@
   function irASeccion() {
     var h = String(location.hash || "").replace("#", "");
     if (/^item\//.test(h)) { vistaActual = "comprar"; cargarItems(); render(); hidratarImgs(); window.scrollTo(0, 0); var iq = itemPorId(idItemHash()); document.title = iq ? iq.nombre + " • " + TD.nombre : TD.nombre + " · Items, Sets y Rifas de Dota 2 en soles"; return; }
-    if (/^comprar\//.test(h)) { vistaActual = "comprar"; aplicarRutaCatalogo(); cargarItems(); render(); hidratarImgs(); window.scrollTo(0, 0); return; }
+    // Volviendo de un item (botón atrás o la miga "Comprar items"): el catálogo queda en la misma página y altura.
+    var deItem = /^#?\/?item\//.test(hashAnterior);
+    if (deItem && /^comprar(\/|$)/.test(h)) document.title = TD.nombre + " · Items, Sets y Rifas de Dota 2 en soles";
+    if (/^comprar\//.test(h)) { vistaActual = "comprar"; aplicarRutaCatalogo(); var rc = deItem && restaurarCatalogo(); cargarItems(); render(); hidratarImgs(); if (rc) aplicarScrollCatalogo(); else window.scrollTo(0, 0); return; }
+    if (h === "comprar" && deItem && restaurarCatalogo("#comprar")) { vistaActual = "comprar"; cargarItems(); render(); hidratarImgs(); aplicarScrollCatalogo(); return; }
     if (h === "comprar" && vistaActual === "comprar") { filtros.tipo = ""; filtros.heroe = ""; filtros.pag = 0; }
     if (!VISTA_HASH[h]) return;
     var antes = vistaActual;
@@ -5423,12 +5468,15 @@
     var el = (h === "inicio" || h === "rifas" && antes !== vistaActual) ? null : document.getElementById(h);
     if (el) el.scrollIntoView(); else if (antes !== vistaActual || h === "inicio") window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", function () { var acc = enlacesViejos(); revisarHash(); irASeccion(); hacerAccion(acc); });
+  var hashAnterior = location.hash;
+  window.addEventListener("hashchange", function () { var acc = enlacesViejos(); revisarHash(); irASeccion(); hashAnterior = location.hash; hacerAccion(acc); });
 
 
   /* Anuncio de promo de primera recarga: quitado (11/11/2026). */
   aplicarRutaCatalogo();
+  if (/^#\/?comprar(\/|$)/.test(location.hash)) restaurarCatalogo();   // recargó estando en el catálogo
   render();
+  aplicarScrollCatalogo();
   cargarRemoto();
   hacerAccion(accionInicial);
   cargarParts();
