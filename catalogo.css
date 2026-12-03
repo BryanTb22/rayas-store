@@ -215,7 +215,17 @@ html :is(#comprar, #vender).cat .ithumb img.cuad { object-fit: cover; transform:
 html #comprar.cat-item .ipg-foto img.cuad { width: 100%; max-width: 100%; height: 100%; max-height: 100%; object-fit: cover; transform: scale(1.35); }
 
 /* ---------- Atajos del catálogo (cuadros con foto arriba de los items, como en la app de BUFF) ---------- */
-.atj-fila { display: flex; gap: 12px; margin: 0 0 18px; padding: 2px 2px 6px; overflow-x: auto; scrollbar-width: none; }
+.atj-cont { position: relative; margin: 0 0 18px; }
+.atj-fila { display: flex; gap: 12px; padding: 2px 2px 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+/* Flechas para deslizar la fila cuando hay atajos escondidos, y un borde que se desvanece hacia ese lado */
+.atj-flecha { position: absolute; top: calc(50% - 3px); z-index: 3; display: none; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0 0 3px; transform: translateY(-50%); border: 1px solid rgba(255,255,255,.22); border-radius: 50%; background: rgba(5,8,25,.88); color: #fff; font: 700 28px/1 var(--body); cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5); transition: background .15s, color .15s; }
+.atj-flecha:hover { background: var(--yellow); color: #14161f; }
+.atj-flecha.izq { left: -8px; }
+.atj-flecha.der { right: -8px; }
+.atj-cont.puede-izq .atj-flecha.izq, .atj-cont.puede-der .atj-flecha.der { display: flex; }
+.atj-cont.puede-der .atj-fila { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 70px), transparent); }
+.atj-cont.puede-izq .atj-fila { -webkit-mask-image: linear-gradient(to right, transparent, #000 70px); mask-image: linear-gradient(to right, transparent, #000 70px); }
+.atj-cont.puede-izq.puede-der .atj-fila { -webkit-mask-image: linear-gradient(to right, transparent, #000 70px, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(to right, transparent, #000 70px, #000 calc(100% - 70px), transparent); }
 .atj-fila::-webkit-scrollbar { display: none; }
 .atj-w { position: relative; flex: 0 0 168px; }
 .atj { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--raised) 60%, var(--bg)); color: inherit; cursor: pointer; text-align: center; transition: transform .15s, box-shadow .15s; }
@@ -245,6 +255,9 @@ html #comprar.cat-item .ipg-foto img.cuad { width: 100%; max-width: 100%; height
 .atj-borrar { color: #ff8a8a; }
 @media (max-width: 640px) {
   .atj-w { flex-basis: 118px; }
+  .atj-flecha { width: 34px; height: 34px; font-size: 24px; }
+  .atj-flecha.izq { left: -4px; }
+  .atj-flecha.der { right: -4px; }
   .atj-n { font-size: 13px; min-height: 34px; }
   .atj-prev { flex-basis: 100%; align-items: center; }
   .atj-prev .atj-w { width: 150px; }

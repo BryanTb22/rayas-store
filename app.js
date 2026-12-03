@@ -1545,10 +1545,40 @@
   function atajosHtml() {
     var l = estado.atajos || [];
     if (!l.length && !admin.puede) return '';
-    return '<div class="atj-fila" aria-label="Atajos">' + l.map(atajoCuadro).join("") +
+    // Si no caben todos, la fila se desliza: flechas a los lados, rueda del mouse y dedo en el celular.
+    return '<div class="atj-cont"><button type="button" class="atj-flecha izq" data-a="atjDesliza" data-d="-1" aria-label="Ver atajos anteriores" tabindex="-1">‹</button>' +
+      '<div class="atj-fila" aria-label="Atajos">' + l.map(atajoCuadro).join("") +
       (admin.puede && l.length < 12 ? '<div class="atj-w"><button type="button" class="atj atj-mas" data-a="atjNuevo"><span class="atj-f">＋</span><span class="atj-n">Agregar atajo</span></button></div>' : '') + '</div>' +
+      '<button type="button" class="atj-flecha der" data-a="atjDesliza" data-d="1" aria-label="Ver más atajos" tabindex="-1">›</button></div>' +
       (admin.puede && admin.atj ? atajoFormHtml() : '');
   }
+  // Muestra u oculta las flechas según haya atajos escondidos a la izquierda o a la derecha.
+  function atajosFlechas() {
+    var f = document.querySelector(".atj-fila"), c = f && f.parentNode;
+    if (!c) return;
+    c.classList.toggle("puede-izq", f.scrollLeft > 2);
+    c.classList.toggle("puede-der", f.scrollLeft + f.clientWidth < f.scrollWidth - 2);
+  }
+  function atajosMontar(x) {
+    var f = document.querySelector(".atj-fila");
+    if (!f) return;
+    if (x) f.scrollLeft = x;
+    else {   // el atajo activo, si quedó fuera de la vista, se trae a la vista
+      var on = f.querySelector(".atj.on");
+      if (on) { var w = on.parentNode; if (w.offsetLeft + w.offsetWidth > f.clientWidth) f.scrollLeft = w.offsetLeft - (f.clientWidth - w.offsetWidth) / 2; }
+    }
+    f.addEventListener("scroll", atajosFlechas, { passive: true });
+    // Rueda del mouse (arriba/abajo) sobre la fila = deslizar de lado, mientras queden atajos por ver; en los extremos baja la página normal.
+    f.addEventListener("wheel", function (e) {
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || f.scrollWidth <= f.clientWidth + 2) return;
+      var max = f.scrollWidth - f.clientWidth;
+      if ((e.deltaY > 0 && f.scrollLeft >= max - 1) || (e.deltaY < 0 && f.scrollLeft <= 1)) return;
+      e.preventDefault();
+      f.scrollLeft = Math.max(0, Math.min(max, f.scrollLeft + e.deltaY * (e.deltaMode === 1 ? 40 : 1)));
+    }, { passive: false });
+    atajosFlechas();
+  }
+  window.addEventListener("resize", function () { atajosFlechas(); });
   function atajoFormHtml() {
     var A = admin.atj, F = A.F, nuevo = A.i < 0, hr = F.accion === "heroes", n = items.lista.filter(function (it) { return it.activo && atajoCoincide(F, it); }).length;
     var c = function (id, lab, h) { return '<div class="field"><label for="' + id + '">' + lab + '</label>' + h + '</div>'; };
@@ -1591,6 +1621,11 @@
       filtros = filtrosVacios(); filtros.orden = ord; avisoNuevoItem = false;
       if (!act) { filtros.q = at.q; filtros.sin = at.sin || ""; filtros.tipo = at.tipo; filtros.heroe = at.heroe; filtros.rareza = at.rareza ? [at.rareza] : []; }
       render(); sincHash(); return true;
+    }
+    if (a === "atjDesliza") {
+      var fl = document.querySelector(".atj-fila");
+      if (fl) fl.scrollBy({ left: Number(t.getAttribute("data-d")) * Math.max(160, fl.clientWidth * 0.8), behavior: "smooth" });
+      return true;
     }
     if (a.indexOf("atj") !== 0) return false;
     if (!admin.puede) return true;
@@ -3464,7 +3499,9 @@
     var scrollDrawer = document.querySelector(".drawer-body");
     var top = scrollDrawer ? scrollDrawer.scrollTop : 0;
     var boxPrev = document.querySelector(".itm-box"), boxTop = boxPrev ? boxPrev.scrollTop : 0;
+    var atjPrev = document.querySelector(".atj-fila"), atjX = atjPrev ? atjPrev.scrollLeft : 0;   // la fila de atajos no vuelve al inicio al tocar uno
     app.innerHTML = html;
+    atajosMontar(atjX);
     mkAjustar();   // si las secciones no caben junto a los botones, pasan a una segunda fila
     var mkOn = document.querySelector(".mk-nav .mk-lk.on"), mkNav = mkOn && mkOn.parentNode;   // en celular, la sección actual a la vista
     if (mkNav && mkNav.scrollWidth > mkNav.clientWidth + 2) mkNav.scrollLeft = Math.max(0, mkOn.offsetLeft - mkNav.offsetLeft - (mkNav.clientWidth - mkOn.offsetWidth) / 2);
