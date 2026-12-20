@@ -392,7 +392,11 @@
   /* Contactos de WhatsApp activos. Rayas muestra los dos (el cliente elige); LitleJacob muestra solo el suyo
      (id "lj"), así sus botones de WhatsApp abren directo el chat de LitleJacob. */
   function esContactoDeTienda(c) { return !TD.esLJ || c.id === "lj"; }
-  function contactos() { return (estado.contactos || []).filter(function (c) { return c.activo && soloDigitos(c.numero) && esContactoDeTienda(c); }); }
+  /* En Rayas el contacto de Rayas va primero (antes que LitleJacob) en la ventana "¿Con quién quieres hablar?" y en el pie. */
+  function contactos() {
+    var a = (estado.contactos || []).filter(function (c) { return c.activo && soloDigitos(c.numero) && esContactoDeTienda(c); });
+    return TD.esLJ ? a : a.filter(function (c) { return c.id !== "lj"; }).concat(a.filter(function (c) { return c.id === "lj"; }));
+  }
   var MOVIL = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   /* La app de WhatsApp para Windows daña los emojis que vienen en el enlace, así que en PC se envía sin emojis. */
   function sinEmojis(t) {
@@ -855,7 +859,9 @@
       '<div class="elegir" role="dialog" aria-label="Elegir contacto"><h3>¿Con quién quieres hablar?</h3>' +
       '<p class="hint">Elige a quién escribirle por WhatsApp para pedir tu saldo.</p>' +
       contactos().map(function (c) {
-        return '<a class="contacto" href="' + esc(waLinkA(c.numero, elegirMsg || msgCred(cuenta.perfil))) + '" target="_blank" rel="noopener">' + avatar(c) +
+        // El contacto de Rayas sale con el logo actual de la tienda (el mismo de la barra de arriba), no con la foto vieja subida.
+        var cav = !TD.esLJ && c.id !== "lj" ? avatar({ nombre: c.nombre, foto: TD.logo }) : avatar(c);
+        return '<a class="contacto" href="' + esc(waLinkA(c.numero, elegirMsg || msgCred(cuenta.perfil))) + '" target="_blank" rel="noopener">' + cav +
           '<span class="cinfo"><b>' + esc(c.nombre) + '</b><small>' + esc(waBonito(c.numero)) + '</small></span><span class="go">Escribir ›</span></a>';
       }).join("") +
       '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarElegir">Cerrar</button></div>';
