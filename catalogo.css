@@ -266,3 +266,16 @@ html #comprar.cat-item .ipg-foto img.cuad { width: 100%; max-width: 100%; height
 /* Lista de Comprar items: sin título ni espacio arriba (el título queda solo para lectores de pantalla y buscadores). */
 html section#comprar.cat.cat-lista { padding-top: 14px; }
 html #comprar.cat .cat-t.cat-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ===== Flyer "Pide con el carrito por WhatsApp" (ventana al entrar + botón dentro del carrito) ===== */
+.elegir.flyer { width: min(94vw, 460px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 16px 14px 14px; gap: 10px; }
+.elegir.flyer h3 { font-size: 1.15rem; }
+.flyer-img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid rgba(255, 201, 60, .25); }
+.flyer-ver {
+  display: block; width: 100%; margin: 0; padding: 9px 12px; cursor: pointer; text-align: center;
+  font: inherit; font-size: .9rem; color: inherit; background: rgba(255, 201, 60, .08);
+  border: 1px dashed rgba(255, 201, 60, .55); border-radius: 999px; transition: background .15s, border-color .15s;
+}
+.flyer-ver b { color: var(--yellow, #ffc93c); }
+.flyer-ver:hover, .flyer-ver:focus-visible { background: rgba(255, 201, 60, .16); border-color: var(--yellow, #ffc93c); }
+.elegir.flyer .mbtns { position: sticky; bottom: -14px; margin: 0 -14px -14px; padding: 10px 14px 14px; background: linear-gradient(180deg, rgba(11, 20, 48, 0), rgba(11, 20, 48, .96) 30%); }

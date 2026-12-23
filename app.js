@@ -626,6 +626,10 @@
       var mi = modalItemHtml(m); h = mi.h; btns = mi.btns + cerrar;
     } else if (m.tipo === "carrito") {
       var mc = carroHtml(); h = mc.h; btns = mc.btns;
+    } else if (m.tipo === "flyer") {
+      h = '<h3>¿Cómo pedir con el carrito? 🛒</h3><img class="flyer-img" src="img/flyer-carrito.webp?v=1" alt="Tutorial: agrega tus items al carrito, ábrelo, toca Pedir por WhatsApp y envía tu pedido" width="1080" height="1920">';
+      btns = m.desde === "carrito" ? '<button class="btn btn-yellow" type="button" data-a="verCarrito">← Volver al carrito</button>' :
+        '<button class="btn btn-yellow" type="button" data-a="cerrarModal">¡Entendido!</button><button class="btn btn-ghost btn-sm" type="button" data-a="flyerNoMas">No volver a mostrar</button>';
     } else if (m.tipo === "ventaCodigo") {
       var vm = ventaModalHtml(m); h = vm.h; btns = vm.btns;
     } else if (m.tipo === "ventaOk") {
@@ -673,7 +677,7 @@
       btns = cerrar;
     }
     var pasoN = pasoDe(m);
-    return '<div class="scrim scrim-top" data-a="' + (m.tipo === "cargando" ? "" : "cerrarModal") + '"></div><div class="elegir" role="dialog" aria-label="Participar">' + (pasoN ? pasosHtml(pasoN) : '') + h + '<div class="mbtns">' + btns + '</div></div>';
+    return '<div class="scrim scrim-top" data-a="' + (m.tipo === "cargando" ? "" : "cerrarModal") + '"></div><div class="elegir' + (m.tipo === "flyer" ? ' flyer' : '') + '" role="dialog" aria-label="' + (m.tipo === "flyer" ? 'Cómo usar el carrito' : 'Participar') + '">' + (pasoN ? pasosHtml(pasoN) : '') + h + '<div class="mbtns">' + btns + '</div></div>';
   }
   // Aviso de Páginas web en la ventana de "¡Compra/Recarga lista!": una sola vez por navegador.
   var AVISO_WEB = "aviso_paginas_web";
@@ -2052,12 +2056,27 @@
     var it = itemPorId(id); if (!it || it.stock <= 0) return false;
     carro[id] = Math.min(it.stock, (Number(carro[id]) || 0) + 1); carroGuardar(); return true;
   }
+  /* ===== Flyer "Pide con el carrito por WhatsApp" (solo Rayas) =====
+     Sale solo al entrar a la página (una vez por visita) hasta que el cliente toque "No volver a mostrar".
+     Siempre se puede volver a ver desde el carrito con "¿Cómo usar el carrito?". */
+  var FLYER_NO = "rayas_flyer_carrito_no", FLYER_VISTO = "rayas_flyer_carrito_visto";
+  function flyerOn() { return !TD.esLJ; }
+  function flyerBoton() { return flyerOn() ? '<button type="button" class="flyer-ver" data-a="verFlyer">❓ ¿Cómo usar el carrito? <b>Ver guía</b></button>' : ''; }
+  function flyerAlEntrar() {
+    if (!flyerOn() || admin.puede) return;
+    try { if (localStorage.getItem(FLYER_NO) || sessionStorage.getItem(FLYER_VISTO)) return; } catch (e) { return; }
+    setTimeout(function () {
+      if (modal || admin.puede) return;   // no tapar otra ventana que ya esté abierta
+      try { sessionStorage.setItem(FLYER_VISTO, "1"); } catch (e) { /* nada */ }
+      modal = { tipo: "flyer" }; render();
+    }, 1500);
+  }
   function carroHtml() {
-    if (!items.cargado) { cargarItems(); return { h: '<h3>Tu carrito 🛒</h3><p class="hint">Cargando…</p>', btns: '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>' }; }
+    if (!items.cargado) { cargarItems(); return { h: '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<p class="hint">Cargando…</p>', btns: '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>' }; }
     var l = carroLineas(), T = carroTotales(), cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>';
-    if (!l.length) return { h: '<h3>Tu carrito 🛒</h3><p class="hint">Está vacío. Elige items del catálogo y pulsa <b>Al carrito</b>.</p>', btns: cerrar };
+    if (!l.length) return { h: '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<p class="hint">Está vacío. Elige items del catálogo y pulsa <b>Al carrito</b>.</p>', btns: cerrar };
     var saldo = cuenta.perfil ? Number(cuenta.perfil.creditos) || 0 : null, falta = saldo === null ? 0 : Math.round((T.cred - saldo) * 100) / 100;
-    var h = '<h3>Tu carrito 🛒</h3><div class="carl">' + l.map(function (x) {
+    var h = '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<div class="carl">' + l.map(function (x) {
       var id = esc(x.it.id);
       return '<div class="carr' + (enCooldown(x.it) ? ' cd' : '') + '"><div class="carr-t"><span class="carr-img">' + (x.it.img ? imgTag(x.it.img, "", ' width="56" height="56"') : '<span class="sinfoto">—</span>') + '</span><span class="carr-n"><b>' + esc(x.it.nombre) + '</b><small>' + fmtPrecio(x.it.precio) + ' c/u</small>' + (enCooldown(x.it) ? '<small class="carr-cd">🔒 Cooldown · lo recibes el ' + esc(cdFechaCorta(x.it)) + '</small>' : '') + '</span></div>' +
         '<div class="carr-q"><button type="button" class="btn btn-ghost btn-sm" data-a="carMenos" data-id="' + id + '" aria-label="Menos">−</button><span>' + x.qty + '</span>' +
@@ -4855,6 +4874,8 @@
       case "carCred": pagarCarro(); break;
       case "cdAceptar": if (modal && modal.tipo === "cdAviso") { if (modal.accion === "item") comprarItemCreditos(modal.id, true); else pagarCarro(true); } break;
       case "verCarrito": modal = { tipo: "carrito" }; render(); break;
+      case "verFlyer": modal = { tipo: "flyer", desde: modal && modal.tipo === "carrito" ? "carrito" : "" }; render(); break;
+      case "flyerNoMas": try { localStorage.setItem(FLYER_NO, String(Date.now())); } catch (e) { /* nada */ } modal = null; render(); break;
       case "carWsp":
         var ccw = contactos();
         if (ccw.length > 1) { modal = null; elegirMsg = mensajeCarro(); elegirAbierto = true; render(); }
@@ -5526,4 +5547,5 @@
   revisarHash();
   (function () { var h = String(location.hash || "").replace("#", ""); var el = (h === "como" || h === "ganadores" || h === "reglas" || h === "sorteo") ? document.getElementById(h) : null; if (el) el.scrollIntoView(); })();
   if (!steamAlCargar() && leerSesion() && !admin.puede) cargarPerfil();
+  flyerAlEntrar();
 })();
