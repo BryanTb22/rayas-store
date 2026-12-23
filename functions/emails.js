@@ -318,6 +318,7 @@ function pedidoNuevo(tienda, p) {
   const stats = [
     { valor: soles(p.total), etiqueta: "Total del pedido" },
     { valor: soles(p.creditos), etiqueta: "Saldo descontado" },
+    ...(p.bono > 0 ? [{ valor: soles(p.bono), etiqueta: "Pagado con bono" }] : []),
   ];
   const titulo = cd ? "Pedido nuevo en cooldown" : "¡Pedido nuevo!";
   const subject = cd
@@ -419,6 +420,7 @@ function compraCliente(tienda, p) {
     ...(cd ? [["Lo recibes a partir del", fecha(p.entrega)]] : []),
     ["Pedido", p.code],
     ["Pagado con saldo", soles(p.creditos)],
+    ...(p.bono > 0 ? [["Pagado con bono", soles(p.bono)]] : []),
     ["Fecha", fecha(p.creadoEn)],
   ];
   const stats = [{ valor: soles(p.total), etiqueta: "Total de tu compra" }];

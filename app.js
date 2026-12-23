@@ -459,7 +459,7 @@
     var mio = misParts[id] || 0, cupos = num(p.cupos, 0), tope = num(p.maxPorUsuario, 0);
     var libres = cupos > 0 ? cupos - Math.max(num(p.participantes, 0), tomados(id)) : 100;
     var permitidos = tope > 0 ? tope - mio : 100;
-    var puedePagar = cost > 0 ? Math.floor(cuenta.perfil.creditos / cost) : 100;
+    var puedePagar = cost > 0 ? Math.floor((cuenta.perfil.creditos + bonoDe()) / cost + 1e-9) : 100;
     if (libres <= 0) { modal = { tipo: "error", msg: "Ya no quedan tickets en esta rifa." }; render(); return; }
     if (permitidos <= 0) { modal = { tipo: "error", msg: "Ya tienes el máximo de tickets permitido en esta rifa (" + tope + ")." }; render(); return; }
     if (puedePagar < 1) { modal = { tipo: "sinSaldo", p: info }; render(); return; }
@@ -479,7 +479,7 @@
       });
     }).then(function (j) {
       var total = Number(j.gastado) || 0;
-      cuenta.perfil.creditos = Number(j.saldo); misParts[p.id] = Number(j.mio) || ((misParts[p.id] || 0) + qty);
+      cuenta.perfil.creditos = Number(j.saldo); bonoTrasPago(j); misParts[p.id] = Number(j.mio) || ((misParts[p.id] || 0) + qty);
       if (ex) { ex.cantidad += qty; ex.costo = (ex.costo || 0) + total; }
       else (partes[p.id] = partes[p.id] || []).push({ uid: uid, nombre: cuenta.perfil.nombre, costo: total, cantidad: qty, creado: new Date().toISOString(), premioNombre: p.nombre });
       modal = { tipo: "ok", p: p, qty: qty, mio: misParts[p.id] }; render();
@@ -594,7 +594,7 @@
     var cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>';
     if (m.tipo === "sinSaldo") {
       var rl = creditoHref();
-      h = '<h3>Saldo insuficiente 😕</h3><p class="hint">La rifa de <b>' + esc(m.p.nombre) + '</b> cuesta <b>' + m.p.cred + '</b> soles y tú tienes <b>' + fmtSol(c ? c.creditos : 0) + '</b>. Recarga saldo para poder participar.</p>';
+      h = '<h3>Saldo insuficiente 😕</h3><p class="hint">La rifa de <b>' + esc(m.p.nombre) + '</b> cuesta <b>' + m.p.cred + '</b> soles y tú tienes <b>' + fmtSol(c ? c.creditos : 0) + '</b>' + (bonoDe() > 0 ? ' de saldo y <b>S/ ' + bonoTxt() + '</b> de bono' : '') + '. Recarga saldo para poder participar.</p>';
       btns = (recargaOn() ? '<button class="btn btn-fuchsia" type="button" data-a="recargar">💳 Recargar saldo</button>' : '') +
         (rl ? '<a class="btn btn-yellow" href="' + esc(rl) + '"' + (rl === "#elegir" ? ' data-a="elegir"' : ' target="_blank" rel="noopener"') + '>💎 ' + (pagosOn() ? 'Pedir por WhatsApp' : 'Recargar saldo') + '</a>' : '') + cerrar;
     } else if (m.tipo === "recarga") {
@@ -626,6 +626,8 @@
       var mi = modalItemHtml(m); h = mi.h; btns = mi.btns + cerrar;
     } else if (m.tipo === "carrito") {
       var mc = carroHtml(); h = mc.h; btns = mc.btns;
+    } else if (m.tipo === "bonos") {
+      var mbn = bonosModalHtml(); h = mbn.h; btns = mbn.btns;
     } else if (m.tipo === "flyer") {
       h = '<h3>¿Cómo pedir con el carrito? 🛒</h3><img class="flyer-img" src="img/flyer-carrito.webp?v=1" alt="Tutorial: agrega tus items al carrito, ábrelo, toca Pedir por WhatsApp y envía tu pedido" width="1080" height="1920">';
       btns = m.desde === "carrito" ? '<button class="btn btn-yellow" type="button" data-a="verCarrito">← Volver al carrito</button>' :
@@ -639,7 +641,7 @@
       h = '<h3>Venta por WhatsApp</h3><p class="hint">' + esc(m.msg) + '</p>';
       btns = '<button class="btn btn-yellow" type="button" data-a="venWsp">💬 Vender por WhatsApp</button>' + cerrar;
     } else if (m.tipo === "itemOk") {
-      h = '<h3>¡Compra lista! 🎉</h3><p class="hint">Compraste <b>' + esc(m.nombre) + '</b>. Pedido <b>' + esc(m.code) + '</b>. Te quedan <b>' + fmtSol(m.saldo) + '</b> soles. ' +
+      h = '<h3>¡Compra lista! 🎉</h3><p class="hint">Compraste <b>' + esc(m.nombre) + '</b>. Pedido <b>' + esc(m.code) + '</b>. ' + (m.bonoUsado > 0 ? 'Usaste <b>S/ ' + fmtSol(m.bonoUsado) + '</b> de tu bono. ' : '') + 'Te quedan <b>' + fmtSol(m.saldo) + '</b> soles. ' +
         (m.entrega ? 'Tu item está en <b>cooldown de Steam</b>: lo recibes el <b>' + esc(fechaEntrega(m.entrega)) + '</b>. Ese día te avisaremos por correo y te escribiremos para entregártelo por Steam.' : 'Te escribiremos para entregártelo por Steam.') + ' Asegúrate de tener tu link de intercambio en tu cuenta.</p>' + avisoWebHtml(m);
       btns = cerrar;
     } else if (m.tipo === "cdAviso") {
@@ -664,7 +666,8 @@
       var tot = m.qty * m.p.cred;
       h = '<h3>¿Entrar a la rifa? 🎟️</h3><p class="hint">Rifa: <b>' + esc(m.p.nombre) + '</b> · ' + m.p.cred + ' soles por ticket.' + (m.mio ? ' Ya tienes <b>' + m.mio + '</b> ' + (m.mio === 1 ? 'ticket' : 'tickets') + '.' : '') + '</p>' +
         '<div class="qty" role="group" aria-label="Cantidad de tickets"><button type="button" data-a="qtyMenos"' + (m.qty <= 1 ? ' disabled' : '') + ' aria-label="Menos">−</button><span><b>' + m.qty + '</b><small>' + (m.qty === 1 ? 'ticket' : 'tickets') + '</small></span><button type="button" data-a="qtyMas"' + (m.qty >= m.max ? ' disabled' : '') + ' aria-label="Más">+</button></div>' +
-        '<div class="qtot"><div><small>Total</small><b>S/ ' + tot + '</b></div><div><small>Te quedarán</small><b>S/ ' + fmtSol(c.creditos - tot) + '</b></div></div>' +
+        '<div class="qtot"><div><small>Total</small><b>S/ ' + tot + '</b></div><div><small>Te quedarán</small><b>S/ ' + fmtSol(c.creditos - (tot - Math.min(bonoDe(), tot))) + '</b></div></div>' +
+        (bonoDe() > 0 ? '<p class="hint bn-usa">🎁 Se usan <b>S/ ' + fmtSol(Math.min(bonoDe(), tot)) + '</b> de tu bono' + (tot > bonoDe() ? ' y el resto de tu saldo' : '') + '.</p>' : '') +
         '<p class="hint">' + (m.max < 100 ? 'Máximo ahora: ' + m.max + '. ' : '') + 'Más tickets = más chances de ganar 🍀</p>';
       btns = '<button class="btn btn-yellow" type="button" data-a="confirmarPart">✔ Confirmar ' + m.qty + (m.qty === 1 ? ' ticket' : ' tickets') + '</button><button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cancelar</button>';
     } else if (m.tipo === "cargando") {
@@ -677,7 +680,7 @@
       btns = cerrar;
     }
     var pasoN = pasoDe(m);
-    return '<div class="scrim scrim-top" data-a="' + (m.tipo === "cargando" ? "" : "cerrarModal") + '"></div><div class="elegir' + (m.tipo === "flyer" ? ' flyer' : '') + '" role="dialog" aria-label="' + (m.tipo === "flyer" ? 'Cómo usar el carrito' : 'Participar') + '">' + (pasoN ? pasosHtml(pasoN) : '') + h + '<div class="mbtns">' + btns + '</div></div>';
+    return '<div class="scrim scrim-top" data-a="' + (m.tipo === "cargando" ? "" : "cerrarModal") + '"></div><div class="elegir' + (m.tipo === "flyer" ? ' flyer' : m.tipo === "bonos" ? ' bonos' : '') + '" role="dialog" aria-label="' + (m.tipo === "flyer" ? 'Cómo usar el carrito' : m.tipo === "bonos" ? 'Mis bonos' : 'Participar') + '">' + (pasoN ? pasosHtml(pasoN) : '') + h + '<div class="mbtns">' + btns + '</div></div>';
   }
   // Aviso de Páginas web en la ventana de "¡Compra/Recarga lista!": una sola vez por navegador.
   var AVISO_WEB = "aviso_paginas_web";
@@ -1750,7 +1753,7 @@
       '<div class="ipg-precio"><div class="pp-top"><b>' + fmtPrecio(it.precio) + '</b>' + (dto ? '<span class="pp-dto" title="Descuento frente al precio del Mercado de Steam">-' + dto + ' %</span>' : '') + '</div>' +
       steamHtml(it, true) +
       (cd ? '<div class="cdaviso">🔒 <b>Este item está en cooldown de Steam.</b> Puedes comprarlo ahora y lo recibes el <b>' + esc(cdFechaLarga(it)) + '</b> (faltan ' + esc(cdRestante(it)) + '), cuando Steam permita intercambiarlo.</div>' : '') +
-      (agot ? '' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>')) +
+      (agot ? '' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles' + (bonoDe() > 0 ? ' y <b>S/ ' + bonoTxt() + '</b> de bono' : '') + '.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>')) +
       '<div class="pp-btns">' + btns + '</div></div></div></div>' + ofertasHtml(it) + parecidosHtml(it) +
       (agot ? '' : '<div class="ipg-sticky"><div class="ips-p"><small>Precio</small><b>' + fmtPrecio(it.precio) + '</b></div><button class="btn btn-fuchsia" type="button" data-a="carAdd" data-id="' + esc(it.id) + '">🛒 ' + (carro[it.id] ? '✔ En el carrito (' + carro[it.id] + ')' : 'Agregar al carrito') + '</button></div>'));
   }
@@ -1935,7 +1938,7 @@
       '<div class="ithumb big" style="--rar:' + col + '">' + (imgTag(it.img, it.nombre) || '<span class="sinfoto">Sin foto</span>') + '</div>' +
       '<p class="hint">' + [it.rareza, it.calidad, it.tipo, it.heroe, it.ranura].filter(Boolean).map(esc).join(' · ') + '</p>' + estilosHtml(it) + descripcionHtml(it) +
       '<p class="resumen">Precio: <b>' + fmtPrecio(it.precio) + '</b></p>' + steamHtml(it, true) +
-      (agot ? '<p class="hint" style="color:var(--danger)">Este item está agotado.</p>' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>'));
+      (agot ? '<p class="hint" style="color:var(--danger)">Este item está agotado.</p>' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles' + (bonoDe() > 0 ? ' y <b>S/ ' + bonoTxt() + '</b> de bono' : '') + '.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>'));
     var btns = agot ? '' : ((contactos().length ? '<button class="btn btn-wsp" type="button" data-a="itWsp" data-id="' + esc(it.id) + '">💬 Comprar por WhatsApp</button>' : '') +
       '<button class="btn btn-fuchsia" type="button" data-a="itCred" data-id="' + esc(it.id) + '">💎 Pagar con tu saldo (' + fmtPrecio(cred) + ')</button>');
     return { h: h, btns: btns };
@@ -2029,6 +2032,140 @@
     return "¡Hola! 👋🔥 Quiero comprar este item de *" + TD.nombreMayus + "* 🛒\n\n🎮 *" + it.nombre + "*" + (it.calidad ? " (" + it.calidad + ")" : "") + "\n💰 Precio: " + fmtPrecio(it.precio) +
       (p ? "\n\n👤 " + p.nombre + " (📧 " + p.email + ")" : "") + "\n\n¿Sigue disponible? 🙏✨";
   }
+  /* ===== Bonos y códigos promocionales =====
+     El bono va aparte del saldo (lo guarda el servidor en la función "bonos"). Se gasta primero al comprar items y entrar a rifas;
+     no se puede retirar. El cliente lo ve debajo de su saldo ("Bono S/ X") y en "Mis bonos" canjea códigos.
+     El admin crea los códigos en la pestaña "🎁 Bonos y códigos". Si el servicio aún no está publicado, todo esto se queda oculto. */
+  var BONOS_URL = "https://bonos-seqcayr4iq-uc.a.run.app";
+  var bonoUI = { codigo: "", msg: "", msgTipo: "", tab: "act", enviando: false };
+  var bonoAdm = { lista: null, canjes: [], msg: "", nuevo: "", creando: false, ver: "pend", f: { tipo: "bono", codigo: "", monto: "", premio: "", usosMax: "", vence: "", nota: "" } };
+  cuenta.bono = null; cuenta.canjes = [];
+  function bonosOn() { return typeof cuenta.bono === "number"; }
+  function bonoDe() { return bonosOn() ? cuenta.bono : 0; }
+  function dosDec(x) { return (Math.round((Number(x) || 0) * 100) / 100).toFixed(2); }
+  function bonoTxt() { return (Math.round(bonoDe() * 100) / 100).toFixed(2); }
+  function bonosPost(body) {
+    return token().then(function (tk) {
+      return fetch(BONOS_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify(body) });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || "No se pudo completar. Intenta de nuevo."); return j; });
+    });
+  }
+  function cargarBonos() {
+    if (!leerSesion() || esAdmin()) return;
+    bonosPost({ accion: "estado" }).then(function (j) { cuenta.bono = Number(j.bono) || 0; cuenta.canjes = j.canjes || []; render(); })
+      .catch(function () { /* servicio de bonos aún no publicado o sin conexión: no se muestra nada */ });
+  }
+  function bonoTrasPago(j) { if (j && j.bono != null && bonosOn()) cuenta.bono = Number(j.bono) || 0; }
+  function canjearBono() {
+    var c = String(bonoUI.codigo || "").trim();
+    if (!c) { bonoUI.msg = "Escribe tu código promocional."; bonoUI.msgTipo = "err"; render(); return; }
+    bonoUI.enviando = true; bonoUI.msg = ""; render();
+    bonosPost({ accion: "canjear", codigo: c }).then(function (j) {
+      bonoUI.enviando = false; bonoUI.codigo = "";
+      if (j.tipo === "bono") { cuenta.bono = Number(j.bono) || 0; bonoUI.msg = "🎉 ¡Listo! Se sumaron S/ " + dosDec(j.monto) + " a tu bono."; bonoUI.tab = "act"; }
+      else { bonoUI.msg = "🎉 ¡Ganaste: " + j.premio + "! Te escribiremos por WhatsApp para entregártelo."; bonoUI.tab = "pend"; }
+      bonoUI.msgTipo = "ok"; render(); cargarBonos();
+    }).catch(function (e) { bonoUI.enviando = false; bonoUI.msg = errSimple(e && e.message); bonoUI.msgTipo = "err"; render(); });
+  }
+  function fechaCortaBono(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" }); }
+  function bonosModalHtml() {
+    var cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>';
+    if (!cuenta.perfil) return { h: '<h3>Mis bonos 🎁</h3><p class="hint">Entra a tu cuenta para ver tus bonos y canjear códigos promocionales.</p>', btns: '<button class="btn btn-yellow" type="button" data-a="entrar">Entrar</button>' + cerrar };
+    var cs = cuenta.canjes || [];
+    var act = cs.filter(function (k) { return k.estado !== "pendiente"; }), pend = cs.filter(function (k) { return k.estado === "pendiente"; });
+    var lista = bonoUI.tab === "pend" ? pend : act;
+    var filas = lista.map(function (k) {
+      var premio = k.tipo === "bono" ? '<b class="bn-mas">+ S/ ' + dosDec(k.monto) + '</b>' : '<b>🎁 ' + esc(k.premio) + '</b>';
+      var est = k.tipo === "bono" ? 'Sumado a tu bono' : k.estado === "pendiente" ? 'Te lo entregamos por WhatsApp' : '✔ Entregado';
+      return '<div class="bn-fila"><span><small>Código ' + esc(k.codigo) + ' · ' + esc(fechaCortaBono(k.creado)) + '</small>' + premio + '</span><em>' + est + '</em></div>';
+    }).join("");
+    var vacio = bonoUI.tab === "pend" ? '<p class="bn-vacio">No tienes premios pendientes.</p>' :
+      '<div class="bn-vacio"><b>!</b><strong>Aún no tienes bonos activados</strong><span>Consigue un código y canjéalo aquí.</span></div>';
+    var h = '<h3>Mis bonos 🎁</h3>' +
+      '<div class="bn-total"><span>Total bonos</span><b>S/ ' + bonoTxt() + '</b></div>' +
+      '<p class="hint bn-nota">Tu bono se usa primero al comprar items y entrar a rifas. No se puede retirar.</p>' +
+      '<div class="bn-canje"><input id="bn-codigo" class="bn-f" data-k="codigo" placeholder="Ingresa tu código promocional" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(bonoUI.codigo) + '"' + (bonoUI.enviando ? ' disabled' : '') + '>' +
+      '<button class="btn btn-yellow btn-sm" type="button" data-a="bnCanjear"' + (bonoUI.enviando ? ' disabled' : '') + '>' + (bonoUI.enviando ? 'Canjeando…' : 'Canjear') + '</button></div>' +
+      (bonoUI.msg ? '<p class="bn-msg ' + (bonoUI.msgTipo === "ok" ? 'ok' : 'err') + '" role="' + (bonoUI.msgTipo === "ok" ? 'status' : 'alert') + '">' + esc(bonoUI.msg) + '</p>' : '') +
+      '<div class="bn-tabs" role="tablist"><button type="button" role="tab" data-a="bnTab" data-t="act" aria-selected="' + (bonoUI.tab !== "pend") + '">Activados' + (act.length ? ' (' + act.length + ')' : '') + '</button>' +
+      '<button type="button" role="tab" data-a="bnTab" data-t="pend" aria-selected="' + (bonoUI.tab === "pend") + '">Pendientes' + (pend.length ? ' (' + pend.length + ')' : '') + '</button></div>' +
+      '<div class="bn-lista">' + (filas || vacio) + '</div>';
+    return { h: h, btns: cerrar };
+  }
+  // Botón "Bono S/ X" debajo del saldo en la cabecera.
+  function bonoChip() { return bonosOn() ? '<button type="button" class="mk-bono" data-a="verBonos" title="Mis bonos"><span aria-hidden="true">⌄</span> Bono S/ ' + bonoTxt() + '</button>' : ''; }
+  function bonoMenuItem() { return bonosOn() ? '<button type="button" role="menuitem" data-a="verBonos"><i>🎁</i>Mis bonos · S/ ' + bonoTxt() + '</button>' : ''; }
+
+  /* ---- Admin: pestaña "🎁 Bonos y códigos" ---- */
+  function cargarBonosAdmin() {
+    bonoAdm.msg = "Cargando…";
+    bonosPost({ accion: "listar" }).then(function (j) { bonoAdm.lista = j.codigos || []; bonoAdm.canjes = j.canjes || []; bonoAdm.msg = ""; render(); })
+      .catch(function (e) { bonoAdm.lista = []; bonoAdm.msg = /Failed to fetch|NetworkError/i.test(String(e && e.message)) ? "El servicio de bonos todavía no está publicado. Falta desplegar las funciones (firebase deploy --only functions)." : errSimple(e && e.message); render(); });
+  }
+  function crearCodigoBono() {
+    var f = bonoAdm.f;
+    bonoAdm.creando = true; bonoAdm.msg = ""; bonoAdm.nuevo = ""; render();
+    bonosPost({ accion: "crear", tipo: f.tipo, codigo: f.codigo, prefijo: TD.esLJ ? "LJ" : "RAYAS", monto: f.monto, premio: f.premio, usosMax: f.usosMax, vence: f.vence ? new Date(f.vence).toISOString() : "", nota: f.nota })
+      .then(function (j) { bonoAdm.creando = false; bonoAdm.nuevo = j.codigo; bonoAdm.f = { tipo: f.tipo, codigo: "", monto: "", premio: "", usosMax: "", vence: "", nota: "" }; cargarBonosAdmin(); })
+      .catch(function (e) { bonoAdm.creando = false; bonoAdm.msg = errSimple(e && e.message); render(); });
+  }
+  function accionBonoAdmin(body) {
+    bonosPost(body).then(function () { cargarBonosAdmin(); }).catch(function (e) { bonoAdm.msg = errSimple(e && e.message); render(); });
+  }
+  function tabBonos() {
+    if (bonoAdm.lista === null) { cargarBonosAdmin(); return '<p class="hint">Cargando bonos…</p>'; }
+    var f = bonoAdm.f, esp = f.tipo === "especial";
+    var form = '<div class="grp"><h3>Crear código promocional</h3>' +
+      '<p class="hint">El cliente lo escribe en <b>Mis bonos → Canjear</b>. Cada cliente puede usar un mismo código una sola vez.</p>' +
+      '<div class="field"><label for="bn-tipo">Premio del código</label><select id="bn-tipo" class="bn-af" data-k="tipo"><option value="bono"' + (esp ? '' : ' selected') + '>💰 Bono en soles (se suma solo al instante)</option><option value="especial"' + (esp ? ' selected' : '') + '>🎁 Premio especial (lo entregas tú)</option></select></div>' +
+      (esp ? '<div class="field"><label for="bn-premio">¿Qué gana? (lo verá el cliente)</label><input id="bn-premio" class="bn-af" data-k="premio" maxlength="120" placeholder="Ej. Un item de hasta S/ 10" value="' + esc(f.premio) + '"></div>'
+        : '<div class="field"><label for="bn-monto">Bono que recibe (S/)</label><input id="bn-monto" class="bn-af" data-k="monto" type="number" inputmode="decimal" min="0.1" max="500" step="0.1" placeholder="Ej. 5" value="' + esc(f.monto) + '"></div>') +
+      '<div class="field"><label for="bn-cod">Código (déjalo vacío para crear uno al azar)</label><input id="bn-cod" class="bn-af" data-k="codigo" maxlength="30" placeholder="Ej. NAVIDAD2026" autocomplete="off" spellcheck="false" value="' + esc(f.codigo) + '"></div>' +
+      '<div class="field"><label for="bn-usos">¿Cuántas personas lo pueden usar? (vacío = sin límite)</label><input id="bn-usos" class="bn-af" data-k="usosMax" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej. 20" value="' + esc(f.usosMax) + '"></div>' +
+      '<div class="field"><label for="bn-vence">Vence (opcional)</label><input id="bn-vence" class="bn-af" data-k="vence" type="datetime-local" value="' + esc(f.vence) + '"></div>' +
+      '<div class="field"><label for="bn-nota">Nota solo para ti (opcional)</label><input id="bn-nota" class="bn-af" data-k="nota" maxlength="120" placeholder="Ej. Sorteo del live del viernes" value="' + esc(f.nota) + '"></div>' +
+      '<div class="fbtns"><button class="btn btn-yellow" type="button" data-a="bnCrear"' + (bonoAdm.creando ? ' disabled' : '') + '>' + (bonoAdm.creando ? 'Creando…' : '➕ Crear código') + '</button></div>' +
+      (bonoAdm.nuevo ? '<div class="bn-nuevo">✅ Código creado: <b>' + esc(bonoAdm.nuevo) + '</b> <button type="button" class="btn btn-ghost btn-sm" data-a="bnCopiar" data-c="' + esc(bonoAdm.nuevo) + '">📋 Copiar</button></div>' : '') +
+      (bonoAdm.msg ? '<p class="hint" style="color:var(--danger)" role="alert">' + esc(bonoAdm.msg) + '</p>' : '') + '</div>';
+    var ahora = Date.now();
+    var codigos = bonoAdm.lista.map(function (c) {
+      var vencido = c.vence && new Date(c.vence).getTime() <= ahora, agotado = c.usosMax > 0 && c.usos >= c.usosMax;
+      var estado = !c.activo ? '⏸ Pausado' : vencido ? '⌛ Vencido' : agotado ? '🔚 Agotado' : '🟢 Activo';
+      return '<div class="bn-cod' + (c.activo && !vencido && !agotado ? '' : ' off') + '"><div class="bn-cod-t"><b>' + esc(c.codigo) + '</b>' +
+        '<span>' + (c.tipo === "bono" ? '💰 Bono S/ ' + dosDec(c.monto) : '🎁 ' + esc(c.premio)) + '</span>' +
+        '<small>' + estado + ' · usado ' + c.usos + ' / ' + (c.usosMax || '∞') + (c.vence ? ' · vence ' + esc(fechaCortaBono(c.vence)) : '') + (c.nota ? ' · ' + esc(c.nota) : '') + '</small></div>' +
+        '<div class="bn-cod-b"><button type="button" class="btn btn-ghost btn-sm" data-a="bnCopiar" data-c="' + esc(c.codigo) + '">📋</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-a="bnActivar" data-c="' + esc(c.codigo) + '" data-v="' + (c.activo ? '0' : '1') + '">' + (c.activo ? '⏸ Pausar' : '▶ Activar') + '</button></div></div>';
+    }).join("");
+    var pend = bonoAdm.canjes.filter(function (k) { return k.estado === "pendiente"; });
+    var verL = bonoAdm.ver === "pend" ? pend : bonoAdm.canjes;
+    var canjes = verL.map(function (k) {
+      var wsp = soloDigitos(k.whatsapp || "");
+      return '<div class="bn-cj"><div><b>' + esc(k.nombre || "Cliente") + '</b><small>' + esc(k.email) + (wsp ? ' · <a href="https://wa.me/' + esc(wsp) + '" target="_blank" rel="noopener">WhatsApp ' + esc(k.whatsapp) + '</a>' : '') + '</small>' +
+        '<small>' + esc(fechaCortaBono(k.creado)) + ' · código <b>' + esc(k.codigo) + '</b> · ' + (k.tipo === "bono" ? 'bono S/ ' + dosDec(k.monto) : '🎁 ' + esc(k.premio)) + '</small></div>' +
+        (k.tipo === "especial" ? (k.estado === "pendiente" ? '<button type="button" class="btn btn-yellow btn-sm" data-a="bnEntregado" data-id="' + esc(k.id) + '" data-v="1">✔ Marcar entregado</button>' : '<button type="button" class="btn btn-ghost btn-sm" data-a="bnEntregado" data-id="' + esc(k.id) + '" data-v="0">↺ Pendiente</button>') : '<span class="bn-ok">✔ Sumado</span>') + '</div>';
+    }).join("");
+    return form +
+      '<div class="grp"><h3>Códigos (' + bonoAdm.lista.length + ')</h3><div class="bn-cods">' + (codigos || '<p class="hint">Todavía no creaste códigos.</p>') + '</div></div>' +
+      '<div class="grp"><h3>Canjes</h3><div class="subtabs" role="tablist">' +
+      '<button type="button" class="chip" role="tab" data-a="bnVer" data-v="pend" aria-selected="' + (bonoAdm.ver === "pend") + '">Premios por entregar (' + pend.length + ')</button>' +
+      '<button type="button" class="chip" role="tab" data-a="bnVer" data-v="todos" aria-selected="' + (bonoAdm.ver !== "pend") + '">Todos (' + bonoAdm.canjes.length + ')</button></div>' +
+      '<div class="bn-cjs">' + (canjes || '<p class="hint">' + (bonoAdm.ver === "pend" ? '🎉 No hay premios por entregar.' : 'Nadie ha canjeado códigos todavía.') + '</p>') + '</div>' +
+      '<div class="fbtns"><button class="btn btn-ghost btn-sm" type="button" data-a="bnRecargar">↻ Actualizar</button></div></div>';
+  }
+  document.addEventListener("input", function (ev) {
+    var t = ev.target; if (!t || !t.classList) return;
+    if (t.classList.contains("bn-f")) bonoUI[t.getAttribute("data-k")] = t.value;
+    else if (t.classList.contains("bn-af")) bonoAdm.f[t.getAttribute("data-k")] = t.value;
+  });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target; if (t && t.id === "bn-tipo") { bonoAdm.f.tipo = t.value === "especial" ? "especial" : "bono"; render(); }
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && ev.target && ev.target.id === "bn-codigo") { ev.preventDefault(); bonoUI.codigo = ev.target.value; canjearBono(); }
+  });
+
   /* ===== Carrito de items ===== */
   var CARRO_KEY = TD.claves.carro;
   var carro = (function () { try { var j = JSON.parse(localStorage.getItem(CARRO_KEY) || "{}"); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch (e) { return {}; } })();
@@ -2075,7 +2212,9 @@
     if (!items.cargado) { cargarItems(); return { h: '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<p class="hint">Cargando…</p>', btns: '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>' }; }
     var l = carroLineas(), T = carroTotales(), cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>';
     if (!l.length) return { h: '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<p class="hint">Está vacío. Elige items del catálogo y pulsa <b>Al carrito</b>.</p>', btns: cerrar };
-    var saldo = cuenta.perfil ? Number(cuenta.perfil.creditos) || 0 : null, falta = saldo === null ? 0 : Math.round((T.cred - saldo) * 100) / 100;
+    var saldo = cuenta.perfil ? Number(cuenta.perfil.creditos) || 0 : null;
+    var bU = saldo === null ? 0 : Math.round(Math.min(bonoDe(), T.cred) * 100) / 100, deS = Math.round((T.cred - bU) * 100) / 100;   // primero el bono, luego el saldo
+    var falta = saldo === null ? 0 : Math.round((deS - saldo) * 100) / 100;
     var h = '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<div class="carl">' + l.map(function (x) {
       var id = esc(x.it.id);
       return '<div class="carr' + (enCooldown(x.it) ? ' cd' : '') + '"><div class="carr-t"><span class="carr-img">' + (x.it.img ? imgTag(x.it.img, "", ' width="56" height="56"') : '<span class="sinfoto">—</span>') + '</span><span class="carr-n"><b>' + esc(x.it.nombre) + '</b><small>' + fmtPrecio(x.it.precio) + ' c/u</small>' + (enCooldown(x.it) ? '<small class="carr-cd">🔒 Cooldown · lo recibes el ' + esc(cdFechaCorta(x.it)) + '</small>' : '') + '</span></div>' +
@@ -2084,12 +2223,13 @@
         '<div class="carr-s"><b>' + fmtPrecio(x.it.precio * x.qty) + '</b><button type="button" class="carr-x" data-a="carQuitar" data-id="' + id + '" aria-label="Quitar">🗑</button></div></div>';
     }).join("") + '</div>' +
       '<div class="cartot"><div class="cartot-r"><span>Subtotal</span><span>' + fmtPrecio(T.sol) + '</span></div>' +
-      '<div class="cartot-r tot"><span>Total a pagar con saldo</span><b>' + fmtPrecio(T.cred) + '</b></div>' +
+      (bU > 0 ? '<div class="cartot-r bn-usa"><span>🎁 Se usa de tu bono</span><span>− ' + fmtPrecio(bU) + '</span></div>' : '') +
+      '<div class="cartot-r tot"><span>Total a pagar con saldo</span><b>' + fmtPrecio(deS) + '</b></div>' +
       (saldo !== null ? '<div class="cartot-r"><span>Tu saldo</span><span>' + fmtPrecio(saldo) + '</span></div>' +
-        (falta > 0 ? '<p class="cartot-aviso">Te faltan <b>' + fmtPrecio(falta) + '</b>. Recarga saldo o pídelo por WhatsApp.</p>' : '<div class="cartot-r"><span>Te quedarían</span><span>' + fmtPrecio(saldo - T.cred) + '</span></div>') : '<p class="cartot-aviso">Para pagar con tu saldo entra a tu cuenta.</p>') + '</div>';
+        (falta > 0 ? '<p class="cartot-aviso">Te faltan <b>' + fmtPrecio(falta) + '</b>. Recarga saldo o pídelo por WhatsApp.</p>' : '<div class="cartot-r"><span>Te quedarían</span><span>' + fmtPrecio(saldo - deS) + '</span></div>') : '<p class="cartot-aviso">Para pagar con tu saldo entra a tu cuenta.</p>') + '</div>';
     // WhatsApp primero y en verde; debajo, pagar con saldo.
     var btns = (contactos().length ? '<button class="btn btn-wsp" type="button" data-a="carWsp">💬 Pedir por WhatsApp</button>' : '') +
-      '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu saldo (' + fmtPrecio(T.cred) + ')</button>' +
+      '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu ' + (bU > 0 ? (deS > 0 ? 'bono y saldo' : 'bono') : 'saldo') + ' (' + fmtPrecio(T.cred) + ')</button>' +
       '<button class="btn btn-ghost btn-sm" type="button" data-a="carVaciar">Vaciar</button>' + cerrar;
     return { h: h, btns: btns };
   }
@@ -2117,7 +2257,7 @@
       .then(function (x) {
         if (!x.ok) { modal = { tipo: "error", msg: (x.j && x.j.error) || "No se pudo completar la compra." }; render(); cargarItems(true); return; }
         carro = {}; carroGuardar();
-        modal = { tipo: "itemOk", code: x.j.code, nombre: n + (n === 1 ? " item" : " items"), saldo: x.j.saldo, entrega: x.j.entregaDesde || "" }; render();
+        bonoTrasPago(x.j); modal = { tipo: "itemOk", code: x.j.code, nombre: n + (n === 1 ? " item" : " items"), saldo: x.j.saldo, entrega: x.j.entregaDesde || "", bonoUsado: Number(x.j.bonoUsado) || 0 }; render();
         cargarPerfil(); cargarItems(true);
       }).catch(function (e) { modal = { tipo: "error", msg: (e && e.message === "NO_SESSION") ? "Tu sesión venció. Vuelve a entrar." : "No se pudo completar la compra. No se descontó saldo." }; render(); });
   }
@@ -3050,10 +3190,10 @@
     var boton = '<b>◆ ' + fmtSol(p.creditos) + '</b> soles<span class="nm"> · ' + esc(p.nombre || "Mi cuenta") + '</span>';
     return '<span class="udrop"><button class="lock me" type="button" data-a="udropToggle" aria-haspopup="menu" aria-expanded="false">' + boton + '<span class="udrop-fl" aria-hidden="true"> ▾</span></button>' +
       '<div class="udrop-menu" role="menu">' +
-      '<div class="udrop-head"><b>' + esc(p.nombre || "Mi cuenta") + '</b><small>' + esc(p.email || "") + '</small><span class="udrop-saldo">Saldo: <b>S/ ' + fmtSol(p.creditos) + '</b></span></div>' +
+      '<div class="udrop-head"><b>' + esc(p.nombre || "Mi cuenta") + '</b><small>' + esc(p.email || "") + '</small><span class="udrop-saldo">Saldo: <b>S/ ' + fmtSol(p.creditos) + '</b>' + (bonosOn() ? ' · Bono: <b>S/ ' + bonoTxt() + '</b>' : '') + '</span></div>' +
       (recargaOn() ? '<button type="button" role="menuitem" data-a="recargar"><i>💳</i>Recargar saldo</button>' : '') +
       '<button type="button" role="menuitem" data-a="miCuenta"><i>👤</i>Perfil</button>' +
-      '<button type="button" role="menuitem" data-a="misMovs"><i>🧾</i>Transacciones</button>' +
+      '<button type="button" role="menuitem" data-a="misMovs"><i>🧾</i>Transacciones</button>' + bonoMenuItem() +
       '<button type="button" role="menuitem" class="udrop-out" data-a="salir"><i>⎋</i>Cerrar sesión</button>' +
       '</div></span>';
   }
@@ -3085,13 +3225,15 @@
     else if (p) {
       var puedeRec = recargaOn() || !!linkCreditos;
       der = cesta +
-        '<span class="mk-saldo' + (puedeRec ? '' : ' solo') + '"><button type="button" class="mk-monto" data-a="misMovs" title="Ver mis movimientos"><small>Saldo</small><b>S/ ' + fmtSol(p.creditos) + '</b></button>' +
+        '<span class="mk-saldo' + (puedeRec ? '' : ' solo') + '">' + (bonosOn()
+          ? '<span class="mk-monto mk-conbono"><button type="button" class="mk-monto-s" data-a="misMovs" title="Ver mis movimientos"><b>S/ ' + fmtSol(p.creditos) + '</b></button>' + bonoChip() + '</span>'
+          : '<button type="button" class="mk-monto" data-a="misMovs" title="Ver mis movimientos"><small>Saldo</small><b>S/ ' + fmtSol(p.creditos) + '</b></button>') +
         (puedeRec ? '<button type="button" class="mk-mas" data-a="mkMas" aria-haspopup="menu" aria-expanded="false" aria-label="Recargar saldo" title="Recargar saldo">' + MK_SVG.mas + '</button>' + masMenuHtml(linkCreditos) : '') + '</span>' +
         '<span class="udrop mk-user"><button class="mk-av" type="button" data-a="udropToggle" aria-haspopup="menu" aria-expanded="false" aria-label="Mi cuenta: ' + esc(p.nombre || "") + '">' + avatarUsuario(p) + '<span class="mk-fl">' + MK_SVG.fl + '</span></button>' +
         '<div class="udrop-menu" role="menu">' +
-        '<div class="udrop-head"><b>' + esc(p.nombre || "Mi cuenta") + '</b><small>' + esc(p.email || "") + '</small><span class="udrop-saldo">Saldo: <b>S/ ' + fmtSol(p.creditos) + '</b></span></div>' +
+        '<div class="udrop-head"><b>' + esc(p.nombre || "Mi cuenta") + '</b><small>' + esc(p.email || "") + '</small><span class="udrop-saldo">Saldo: <b>S/ ' + fmtSol(p.creditos) + '</b>' + (bonosOn() ? ' · Bono: <b>S/ ' + bonoTxt() + '</b>' : '') + '</span></div>' +
         '<button type="button" role="menuitem" data-a="miCuenta"><i>👤</i>Perfil</button>' +
-        '<button type="button" role="menuitem" data-a="misMovs"><i>🧾</i>Transacciones</button>' +
+        '<button type="button" role="menuitem" data-a="misMovs"><i>🧾</i>Transacciones</button>' + bonoMenuItem() +
         (rifasVisible() ? '<button type="button" role="menuitem" data-a="misRifas"><i>🎟️</i>Mis rifas</button>' : '') +
         '<button type="button" role="menuitem" class="udrop-out" data-a="salir"><i>⎋</i>Cerrar sesión</button>' +
         '</div></span>';
@@ -4227,9 +4369,9 @@
       '<div class="ulist">' + (filas || '<p class="hint">' + (fl === "pendiente" ? "🎉 No hay reclamos pendientes." : "No hay reclamos aquí.") + '</p>') + '</div>' +
       '<div class="fbtns"><button class="btn btn-ghost btn-sm" type="button" data-a="recRecargar">↻ Actualizar</button></div></div>';
   }
-  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
+  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", bonos: "🎁 Bonos y códigos", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
   function seccionAdmin() { var v = vistaActual; return v === "rifas" ? "rifas" : (v === "comprar" || v === "vender") ? "items" : v === "sets" ? "sets" : "inicio"; }
-  function tabsDeSeccion(sc) { return sc === "sets" ? ["setsCat", "setsStk", "setsPed"] : sc === "rifas" ? ["config", "premios", "parts", "mensual", "usuarios", "pagina", "reclamos"] : sc === "items" ? ["config", "ventas", "items", "pedidos", "bot", "vskins", "compras", "usuarios", "pub", "reclamos"] : ["config", "ventas", "usuarios", "pagina", "pub", "reclamos"]; }
+  function tabsDeSeccion(sc) { return sc === "sets" ? ["setsCat", "setsStk", "setsPed"] : sc === "rifas" ? ["config", "premios", "parts", "mensual", "usuarios", "bonos", "pagina", "reclamos"] : sc === "items" ? ["config", "ventas", "items", "pedidos", "bot", "vskins", "compras", "usuarios", "bonos", "pub", "reclamos"] : ["config", "ventas", "usuarios", "bonos", "pagina", "pub", "reclamos"]; }
   /* ---- Bot de Steam (módulo compartido bot-panel.js) ---- */
   function tabBot() {
     return window.BotPanel ? window.BotPanel.html({ token: token, projectId: FB.projectId, repintar: render, acento: "#ff8a1f", modo: "compacto", url: "bot.html" })
@@ -4244,7 +4386,7 @@
     if (admin.editando) cuerpo = '<div class="drawer-cnt">' + formPremio() + '</div>';
     else cuerpo = '<div class="tabs" role="tablist">' +
       lista.map(function (k) { return '<button class="tab" role="tab" type="button" data-a="tab" data-t="' + k + '" aria-selected="' + (admin.tab === k) + '">' + (k === "config" && sc === "inicio" ? "⚙ Configuraciones principales" : TABS_ADMIN[k]) + '</button>'; }).join("") +
-      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
+      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : admin.tab === "bonos" ? tabBonos() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
     return '<aside class="drawer adm" role="dialog" aria-label="Panel de administración">' +
       '<div class="drawer-head"><h2>' + titulo + '</h2><div class="drawer-acts"><button class="btn btn-ghost btn-sm peligro" type="button" data-a="salir" title="Cerrar la sesión de administrador">⎋ Cerrar sesión</button><button class="btn btn-ghost btn-sm" type="button" data-a="cerrar">Cerrar panel</button></div></div>' +
       '<div class="drawer-body' + (admin.editando ? '' : ' rail') + '">' + cuerpo + '</div>' +
@@ -4875,6 +5017,15 @@
       case "cdAceptar": if (modal && modal.tipo === "cdAviso") { if (modal.accion === "item") comprarItemCreditos(modal.id, true); else pagarCarro(true); } break;
       case "verCarrito": modal = { tipo: "carrito" }; render(); break;
       case "verFlyer": modal = { tipo: "flyer", desde: modal && modal.tipo === "carrito" ? "carrito" : "" }; render(); break;
+      case "verBonos": bonoUI.msg = ""; modal = { tipo: "bonos" }; render(); if (cuenta.perfil) cargarBonos(); var bnIn = document.getElementById("bn-codigo"); if (bnIn && window.innerWidth > 700) bnIn.focus(); break;
+      case "bnCanjear": var bnI = document.getElementById("bn-codigo"); if (bnI) bonoUI.codigo = bnI.value; canjearBono(); break;
+      case "bnTab": bonoUI.tab = t.getAttribute("data-t") === "pend" ? "pend" : "act"; render(); break;
+      case "bnCrear": crearCodigoBono(); break;
+      case "bnCopiar": var bnC = t.getAttribute("data-c"), bnB = t; try { navigator.clipboard.writeText(bnC).then(function () { bnB.textContent = "✔ Copiado"; }, function () { bnB.textContent = bnC; }); } catch (e) { bnB.textContent = bnC; } break;
+      case "bnActivar": accionBonoAdmin({ accion: "activar", codigo: t.getAttribute("data-c"), activo: t.getAttribute("data-v") === "1" }); break;
+      case "bnEntregado": accionBonoAdmin({ accion: "entregado", canje: t.getAttribute("data-id"), entregado: t.getAttribute("data-v") === "1" }); break;
+      case "bnVer": bonoAdm.ver = t.getAttribute("data-v") === "pend" ? "pend" : "todos"; render(); break;
+      case "bnRecargar": bonoAdm.nuevo = ""; cargarBonosAdmin(); render(); break;
       case "flyerNoMas": try { localStorage.setItem(FLYER_NO, String(Date.now())); } catch (e) { /* nada */ } modal = null; render(); break;
       case "carWsp":
         var ccw = contactos();
@@ -5045,7 +5196,7 @@
       case "borrarId": var kb = buscarPremio(t.getAttribute("data-id")); if (kb >= 0) { estado.premios.splice(kb, 1); admin.borrar = null; marcarSucio(); render(); } break;
       case "nuevaRegla": estado.textos.reglas.push(""); marcarSucio(); render(); var lr = document.querySelector('[data-edit="r:' + (estado.textos.reglas.length - 1) + '"]'); if (lr) lr.focus(); break;
       case "borrarRegla": estado.textos.reglas.splice(i, 1); marcarSucio(); render(); break;
-      case "salir": guardarSesion(null); admin.puede = false; admin.abierto = false; admin.vivo = false; admin.usuarios = null; admin.pedidos = null; cuenta.perfil = null; cuenta.modo = null; estado = clone(publicado); sucio = false; render(); break;
+      case "salir": guardarSesion(null); admin.puede = false; admin.abierto = false; admin.vivo = false; admin.usuarios = null; admin.pedidos = null; cuenta.perfil = null; cuenta.bono = null; cuenta.canjes = []; cuenta.modo = null; estado = clone(publicado); sucio = false; render(); break;
     }
   });
 
@@ -5323,7 +5474,7 @@
       if (r.status === 404) { cuenta.modo = "completar"; cuenta.msg = ""; cuenta.msgTipo = ""; render(); return null; }
       if (!r.ok) throw new Error("No se pudo cargar tu cuenta. Revisa tu internet e intenta de nuevo.");
       return r.json();
-    }).then(function (d) { if (!d) return; cuenta.perfil = leerPerfilDoc(d); cuenta.msg = ""; render(); cargarParts(); cargarMovs(); })
+    }).then(function (d) { if (!d) return; cuenta.perfil = leerPerfilDoc(d); cuenta.msg = ""; render(); cargarParts(); cargarMovs(); cargarBonos(); })
       .catch(function (e) {
         if (e && e.message === "NO_SESSION") { guardarSesion(null); cuenta.perfil = null; cuenta.modo = null; render(); return; }
         cuenta.msg = errSimple(e && e.message); cuenta.msgTipo = "err"; render();

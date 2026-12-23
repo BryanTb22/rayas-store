@@ -279,3 +279,58 @@ html #comprar.cat .cat-t.cat-oculto { position: absolute; width: 1px; height: 1p
 .flyer-ver b { color: var(--yellow, #ffc93c); }
 .flyer-ver:hover, .flyer-ver:focus-visible { background: rgba(255, 201, 60, .16); border-color: var(--yellow, #ffc93c); }
 .elegir.flyer .mbtns { position: sticky; bottom: -14px; margin: 0 -14px -14px; padding: 10px 14px 14px; background: linear-gradient(180deg, rgba(11, 20, 48, 0), rgba(11, 20, 48, .96) 30%); }
+
+/* ===== Bonos y códigos promocionales ===== */
+/* Cabecera: saldo arriba y "⌄ Bono S/ X" debajo (abre Mis bonos) */
+html:root .mk-monto.mk-conbono { display: grid; justify-items: start; align-content: center; gap: 1px; cursor: default; }
+html:root .mk-monto-s { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; line-height: 1.05; }
+html:root .mk-monto-s b { font-size: 17px; font-weight: 800; color: #fff; white-space: nowrap; }
+html:root .mk-bono {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin: 0; cursor: pointer; white-space: nowrap;
+  font: 700 10.5px/1.35 inherit; font-family: inherit; color: #ff6b5e; background: rgba(255, 90, 80, .1);
+  border: 1px solid rgba(255, 107, 94, .55); border-radius: 5px; transition: background .15s;
+}
+html:root .mk-bono span { font-size: 9px; }
+html:root .mk-bono:hover, html:root .mk-bono:focus-visible { background: rgba(255, 90, 80, .2); }
+@media (max-width: 760px) { html:root .mk-monto-s b { font-size: 14.5px; } html:root .mk-bono { font-size: 9.5px; padding: 0 4px; } }
+
+/* Ventana "Mis bonos" */
+.elegir.bonos { width: min(94vw, 460px); text-align: left; }
+.bn-total { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); }
+.bn-total span { font-weight: 600; }
+.bn-total b { font-size: 1.25rem; color: var(--yellow, #ffc93c); }
+.elegir .bn-nota { font-size: .8rem; opacity: .8; }
+.bn-canje { display: flex; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
+.bn-canje input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .25); color: inherit; font: inherit; text-transform: uppercase; letter-spacing: .04em; }
+.bn-canje input::placeholder { text-transform: none; letter-spacing: 0; opacity: .6; }
+.bn-canje input:focus { outline: 2px solid var(--yellow, #ffc93c); outline-offset: 1px; }
+.bn-canje .btn { flex: none; }
+.bn-msg { margin: 0; padding: 9px 12px; border-radius: 10px; font-size: .9rem; }
+.bn-msg.ok { background: rgba(46, 204, 113, .12); border: 1px solid rgba(46, 204, 113, .45); color: #7ee2a8; }
+.bn-msg.err { background: rgba(255, 90, 80, .1); border: 1px solid rgba(255, 90, 80, .45); color: #ff9a90; }
+.bn-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .06); }
+.bn-tabs button { padding: 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; opacity: .75; }
+.bn-tabs button[aria-selected="true"] { background: rgba(255, 255, 255, .14); opacity: 1; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.bn-lista { display: grid; gap: 8px; }
+.bn-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
+.bn-fila span { display: grid; gap: 2px; min-width: 0; }
+.bn-fila small { opacity: .7; font-size: .75rem; }
+.bn-fila em { font-style: normal; font-size: .75rem; opacity: .8; text-align: right; }
+.bn-mas { color: #7ee2a8; }
+.bn-vacio { display: grid; justify-items: center; gap: 4px; padding: 14px 8px 6px; text-align: center; margin: 0; opacity: .9; }
+.bn-vacio b { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 1.8rem; color: #fff; background: radial-gradient(circle, #ffb43a 55%, rgba(255, 180, 58, .35) 56%); }
+.bn-vacio strong { font-family: "Barlow Condensed", "Barlow", sans-serif; font-size: 1.2rem; text-transform: uppercase; font-style: italic; }
+.bn-vacio span { font-size: .85rem; opacity: .75; }
+.bn-usa, .cartot-r.bn-usa span { color: #7ee2a8; }
+
+/* Admin: pestaña Bonos y códigos */
+.bn-nuevo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(46, 204, 113, .12); border: 1px solid rgba(46, 204, 113, .45); }
+.bn-nuevo b { font-size: 1.1rem; letter-spacing: .05em; }
+.bn-cods, .bn-cjs { display: grid; gap: 8px; }
+.bn-cod, .bn-cj { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); }
+.bn-cod.off { opacity: .6; }
+.bn-cod-t, .bn-cj > div { display: grid; gap: 2px; min-width: 0; }
+.bn-cod-t b { letter-spacing: .05em; }
+.bn-cod-t small, .bn-cj small { opacity: .75; font-size: .78rem; }
+.bn-cod-b { display: flex; gap: 6px; }
+.bn-ok { font-size: .8rem; color: #7ee2a8; }
