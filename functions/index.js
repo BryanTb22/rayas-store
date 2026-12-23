@@ -14,6 +14,7 @@ const { enviarCorreo, CORREOS_ADMIN } = require("./correo");
 const emails = require("./emails");
 const ia = require("./ia");
 const ventas = require("./ventas");
+const bonos = require("./bonos");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -290,6 +291,7 @@ exports.comprarItem = onRequest(
         const refs = ids.map((i) => db.doc("rayas_items/" + i));
         const snaps = await Promise.all(refs.map((rf) => tx.get(rf)));
         const u = await tx.get(uRef2);
+        const bRef = db.doc("rayas_bonos/" + uid), bSnap = await tx.get(bRef);   // bono del cliente: se gasta primero
         const lineas = []; let total = 0, creditos = 0, count = 0, entrega = null;
         const ahora = new Date();
         snaps.forEach((sn, k) => {
@@ -314,8 +316,11 @@ exports.comprarItem = onRequest(
         if (!u.exists) throw new Error("SIN_PERFIL");
         const d = u.data();
         const saldo = Number(d.creditos || 0);
-        if (saldo + 1e-9 < creditos) { const er = new Error("SIN_CREDITOS"); er.falta = Math.round((creditos - saldo) * 100) / 100; throw er; }
-        const nuevoSaldo = Math.round((saldo - creditos) * 100) / 100;
+        // Primero se usa el bono y lo que falte sale del saldo.
+        const rp = bonos.repartirPago(total, bSnap.exists ? bSnap.data().saldo : 0, saldo);
+        if (rp.falta > 0) { const er = new Error("SIN_CREDITOS"); er.falta = rp.falta; throw er; }
+        creditos = rp.deSaldo;
+        const nuevoSaldo = rp.saldoQueda;
         const pedido = {
           code: code, customerName: String(d.nombre || "Cliente").slice(0, 60), steamId: String(d.steam || "").slice(0, 20),
           items: lineas.map((l) => l.line),
@@ -327,14 +332,16 @@ exports.comprarItem = onRequest(
         };
         if (entrega) { pedido.entregaDesde = admin.firestore.Timestamp.fromDate(entrega); pedido.cooldownAvisado = false; }
         if (d.whatsapp) pedido.phone = String(d.whatsapp).slice(0, 40);
+        if (rp.deBono > 0) pedido.bono = rp.deBono;
         tx.update(uRef2, { creditos: nuevoSaldo });
+        if (rp.deBono > 0) tx.set(bRef, { saldo: rp.bonoQueda, act: FV.serverTimestamp() }, { merge: true });
         lineas.forEach((l) => tx.update(l.ref, { stock: l.stock - l.qty }));
         tx.create(oRef, pedido);
-        return { saldo: nuevoSaldo, creditos: creditos, count: count, pedido: pedido, entrega: entrega };
+        return { saldo: nuevoSaldo, creditos: creditos, count: count, pedido: pedido, entrega: entrega, bono: rp.bonoQueda, bonoUsado: rp.deBono };
       });
       // Correos: uno para el administrador y otro de comprobante para el cliente. Nunca rompen la compra:
       // si fallan, el pedido igual queda en el panel y se anota el motivo en el pedido (correoError).
-      const p = r.pedido, datos = { code: code, nombre: p.customerName, steamId: p.steamId, email: p.email, whatsapp: p.phone, tradelink: p.tradelink, items: p.items, total: p.total, creditos: p.creditos, saldo: r.saldo, creadoEn: new Date(), entrega: r.entrega };
+      const p = r.pedido, datos = { code: code, nombre: p.customerName, steamId: p.steamId, email: p.email, whatsapp: p.phone, tradelink: p.tradelink, items: p.items, total: p.total, creditos: p.creditos, bono: r.bonoUsado, saldo: r.saldo, creadoEn: new Date(), entrega: r.entrega };
       const estado = { correoAdmin: false, correoCliente: false }, fallos = [];
       const correoAdmin = CORREOS_ADMIN;
       const mandar = async (para, c, clave, campo) => {
@@ -347,7 +354,7 @@ exports.comprarItem = onRequest(
         mandar(p.email, emails.compraCliente(p.tienda, datos), "compra-" + code, "correoCliente")
       ]);
       await oRef.update(Object.assign({}, estado, fallos.length ? { correoError: fallos.join(" | ").slice(0, 400) } : {})).catch(() => {});
-      return res.json({ ok: true, code: code, creditos: r.creditos, saldo: r.saldo, count: r.count, entregaDesde: r.entrega ? r.entrega.toISOString() : null });
+      return res.json({ ok: true, code: code, creditos: r.creditos, saldo: r.saldo, bono: r.bono, bonoUsado: r.bonoUsado, count: r.count, entregaDesde: r.entrega ? r.entrega.toISOString() : null });
     } catch (e) {
       const m = e && e.message;
       if (m === "SIN_CREDITOS") return res.status(402).json({ error: "No te alcanza el saldo. Te faltan " + e.falta + ".", falta: e.falta });
@@ -877,30 +884,34 @@ exports.participarRifa = onRequest(
     const pRef = db.doc("rayas_part/" + pid + "_" + uid);
     try {
       const r = await db.runTransaction(async (tx) => {
-        const [u, p, todas] = await Promise.all([tx.get(uRef), tx.get(pRef), tx.get(db.collection("rayas_part").where("premio", "==", pid))]);
+        const bRef = db.doc("rayas_bonos/" + uid);
+        const [u, p, todas, bSnap] = await Promise.all([tx.get(uRef), tx.get(pRef), tx.get(db.collection("rayas_part").where("premio", "==", pid)), tx.get(bRef)]);
         if (!u.exists) throw new Error("SIN_PERFIL");
         const d = u.data();
         const saldo = Number(d.creditos || 0);
-        if (saldo < total) { const er = new Error("SIN_CREDITOS"); er.falta = total - saldo; throw er; }
+        // Primero se usa el bono y lo que falte sale del saldo.
+        const rp = bonos.repartirPago(total, bSnap.exists ? bSnap.data().saldo : 0, saldo);
+        if (rp.falta > 0) { const er = new Error("SIN_CREDITOS"); er.falta = rp.falta; throw er; }
         let tomados = 0;
         todas.forEach((x) => { tomados += Math.max(1, Number(x.data().cantidad) || 1); });
         if (cupos > 0 && Math.max(manual, tomados) + qty > cupos) throw new Error("SIN_CUPOS");
         const mio = p.exists ? Math.max(1, Number(p.data().cantidad) || 1) : 0;
         if (tope > 0 && mio + qty > tope) throw new Error("TOPE");
         if (mio + qty > 100) throw new Error("TOPE");
-        tx.update(uRef, { creditos: FV.increment(-total) });
+        if (rp.deSaldo > 0) tx.update(uRef, { creditos: FV.increment(-rp.deSaldo) });
+        if (rp.deBono > 0) tx.set(bRef, { saldo: rp.bonoQueda, act: FV.serverTimestamp() }, { merge: true });
         if (p.exists) {
-          tx.update(pRef, { cantidad: mio + qty, costo: FV.increment(total) });
+          tx.update(pRef, Object.assign({ cantidad: mio + qty, costo: FV.increment(total) }, rp.deBono > 0 ? { bono: FV.increment(rp.deBono) } : {}));
         } else {
-          tx.create(pRef, {
+          tx.create(pRef, Object.assign({
             uid: uid, nombre: String(d.nombre || "Cliente").slice(0, 60), premio: pid,
             premioNombre: String(premio.nombre || "").slice(0, 90), costo: total, cantidad: qty,
             creado: FV.serverTimestamp()
-          });
+          }, rp.deBono > 0 ? { bono: rp.deBono } : {}));
         }
-        return { saldo: saldo - total, mio: mio + qty };
+        return { saldo: rp.saldoQueda, mio: mio + qty, bono: rp.bonoQueda, bonoUsado: rp.deBono };
       });
-      return res.json({ ok: true, saldo: r.saldo, mio: r.mio, gastado: total });
+      return res.json({ ok: true, saldo: r.saldo, mio: r.mio, gastado: total, bono: r.bono, bonoUsado: r.bonoUsado });
     } catch (e) {
       const m = e && e.message;
       if (m === "SIN_CREDITOS") return res.status(402).json({ error: "No te alcanza el saldo. Te faltan " + e.falta + ".", falta: e.falta });
@@ -909,6 +920,109 @@ exports.participarRifa = onRequest(
       if (m === "TOPE") return res.status(409).json({ error: "Superas el máximo de tickets permitido por persona en esta rifa." });
       console.error("participarRifa", e);
       return res.status(500).json({ error: "No se pudo registrar tu participación. No se descontó saldo; intenta de nuevo." });
+    }
+  }
+);
+
+/* ---------- Bonos y códigos promocionales ----------
+ * Todo pasa por aquí (el navegador no puede tocar estas colecciones directamente):
+ *   rayas_codigos/<CODIGO>   códigos que crea el admin (tipo bono = soles de bono · especial = premio que entrega el admin)
+ *   rayas_bonos/<uid>        bono de cada cliente { saldo }. Se gasta primero en comprarItem y participarRifa. No se retira.
+ *   rayas_canjes/<CODIGO>_<uid>  quién canjeó qué (un cliente solo puede canjear cada código una vez)
+ * POST { accion, ... } con la sesión del cliente:
+ *   estado  → { bono, canjes }                 canjear { codigo } → { tipo, monto, premio, bono }
+ * Solo el admin: listar · crear { codigo?, prefijo?, tipo, monto|premio, usosMax, vence?, nota } · activar { codigo, activo } · entregado { canje, entregado }
+ */
+const tsIso = (t) => (t && t.toDate ? t.toDate().toISOString() : (t || null));
+function canjeJson(id, c) {
+  return { id: id, codigo: c.codigo, tipo: c.tipo, monto: Number(c.monto) || 0, premio: c.premio || "", estado: c.estado, creado: tsIso(c.creado), entregadoEn: tsIso(c.entregadoEn),
+    uid: c.uid, nombre: c.nombre || "", email: c.email || "", whatsapp: c.whatsapp || "" };
+}
+exports.bonos = onRequest(
+  { region: REGION, cors: ORIGENES, maxInstances: 5, timeoutSeconds: 30 },
+  async (req, res) => {
+    if (req.method === "GET") return res.json({ ok: true, funcion: "bonos" });
+    if (req.method !== "POST") return res.status(405).json({ error: "Método no permitido." });
+    const uid = await uidDeLaPeticion(req);
+    if (!uid) return res.status(401).json({ error: "Entra a tu cuenta para ver y canjear bonos." });
+    const body = req.body || {}, accion = String(body.accion || "");
+    const esAdmin = uid === ADMIN_UID;
+    try {
+      if (accion === "estado") {
+        const [b, cs] = await Promise.all([db.doc("rayas_bonos/" + uid).get(), db.collection("rayas_canjes").where("uid", "==", uid).get()]);
+        const canjes = cs.docs.map((x) => canjeJson(x.id, x.data())).sort((a, c) => String(c.creado).localeCompare(String(a.creado))).slice(0, 50)
+          .map((c) => ({ id: c.id, codigo: c.codigo, tipo: c.tipo, monto: c.monto, premio: c.premio, estado: c.estado, creado: c.creado }));
+        return res.json({ ok: true, bono: bonos.cent(b.exists ? b.data().saldo : 0), canjes: canjes });
+      }
+
+      if (accion === "canjear") {
+        if (esAdmin) return res.status(400).json({ error: "Estás con la cuenta de administrador. Entra con una cuenta de usuario." });
+        const codigo = bonos.normalizarCodigo(body.codigo);
+        if (!codigo) return res.status(400).json({ error: "Escribe un código válido." });
+        if (!(await dentroDelLimite("bono:" + uid, 10, 10 * 60 * 1000))) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos e intenta de nuevo." });
+        const cRef = db.doc("rayas_codigos/" + codigo), kRef = db.doc("rayas_canjes/" + codigo + "_" + uid);
+        const uRef = db.doc("rayas_users/" + uid), bRef = db.doc("rayas_bonos/" + uid);
+        const r = await db.runTransaction(async (tx) => {
+          const [c, k, u, b] = await Promise.all([tx.get(cRef), tx.get(kRef), tx.get(uRef), tx.get(bRef)]);
+          if (!u.exists) throw Object.assign(new Error("MSG"), { msg: "Completa tu perfil antes de canjear un código." });
+          const cod = c.exists ? c.data() : null;
+          const motivo = bonos.motivoNoCanje(cod, new Date(), k.exists);
+          if (motivo) throw Object.assign(new Error("MSG"), { msg: motivo });
+          const d = u.data(), bono = bonos.cent(b.exists ? b.data().saldo : 0);
+          const esBono = cod.tipo !== "especial", monto = esBono ? bonos.cent(cod.monto) : 0;
+          tx.update(cRef, { usos: FV.increment(1), ultimoUso: FV.serverTimestamp() });
+          tx.create(kRef, {
+            uid: uid, codigo: codigo, tipo: esBono ? "bono" : "especial", monto: monto, premio: esBono ? "" : String(cod.premio || ""),
+            estado: esBono ? "acreditado" : "pendiente", creado: FV.serverTimestamp(),
+            nombre: String(d.nombre || "").slice(0, 60), email: String(d.email || "").slice(0, 120), whatsapp: String(d.whatsapp || "").slice(0, 40)
+          });
+          const nuevo = bonos.cent(bono + monto);
+          if (esBono) tx.set(bRef, { saldo: nuevo, act: FV.serverTimestamp() }, { merge: true });
+          return { tipo: esBono ? "bono" : "especial", monto: monto, premio: esBono ? "" : String(cod.premio || ""), bono: nuevo };
+        });
+        return res.json(Object.assign({ ok: true }, r));
+      }
+
+      if (!esAdmin) return res.status(403).json({ error: "Solo el administrador puede hacer esto." });
+
+      if (accion === "listar") {
+        const [cs, ks] = await Promise.all([db.collection("rayas_codigos").get(), db.collection("rayas_canjes").orderBy("creado", "desc").limit(300).get()]);
+        const codigos = cs.docs.map((x) => { const c = x.data(); return { codigo: x.id, tipo: c.tipo, monto: Number(c.monto) || 0, premio: c.premio || "", usos: Number(c.usos) || 0, usosMax: Number(c.usosMax) || 0, vence: tsIso(c.vence), activo: c.activo !== false, nota: c.nota || "", creado: tsIso(c.creado) }; })
+          .sort((a, c) => String(c.creado).localeCompare(String(a.creado)));
+        return res.json({ ok: true, codigos: codigos, canjes: ks.docs.map((x) => canjeJson(x.id, x.data())) });
+      }
+      if (accion === "crear") {
+        let n;
+        try { n = bonos.validarNuevo(body, new Date()); } catch (e) { return res.status(400).json({ error: e.message }); }
+        const ref = db.doc("rayas_codigos/" + n.codigo);
+        try {
+          await ref.create({ tipo: n.tipo, monto: n.monto, premio: n.premio, usosMax: n.usosMax, usos: 0, activo: true, nota: n.nota,
+            vence: n.vence ? admin.firestore.Timestamp.fromDate(n.vence) : null, creado: FV.serverTimestamp() });
+        } catch (e) {
+          if (e && (e.code === 6 || /ALREADY_EXISTS/i.test(String(e.message)))) return res.status(409).json({ error: "Ya existe un código " + n.codigo + ". Usa otro nombre." });
+          throw e;
+        }
+        return res.json({ ok: true, codigo: n.codigo });
+      }
+      if (accion === "activar") {
+        const codigo = bonos.normalizarCodigo(body.codigo);
+        if (!codigo) return res.status(400).json({ error: "Código no válido." });
+        await db.doc("rayas_codigos/" + codigo).update({ activo: body.activo === true });
+        return res.json({ ok: true });
+      }
+      if (accion === "entregado") {
+        const id = String(body.canje || "");
+        if (!/^[A-Z0-9_-]{3,30}_[\w-]{5,128}$/.test(id)) return res.status(400).json({ error: "Canje no válido." });
+        const si = body.entregado !== false;
+        await db.doc("rayas_canjes/" + id).update({ estado: si ? "entregado" : "pendiente", entregadoEn: si ? FV.serverTimestamp() : null });
+        return res.json({ ok: true });
+      }
+      return res.status(400).json({ error: "Acción no válida." });
+    } catch (e) {
+      if (e && e.message === "MSG") return res.status(400).json({ error: e.msg });
+      if (e && (e.code === 5 || /NOT_FOUND/i.test(String(e.message)))) return res.status(404).json({ error: "No se encontró." });
+      console.error("bonos", accion, e);
+      return res.status(500).json({ error: "No se pudo completar. Intenta de nuevo en un momento." });
     }
   }
 );
