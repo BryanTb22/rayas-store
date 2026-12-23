@@ -1,0 +1,84 @@
+/* Caja gratis (caja.js). Usa los colores y letras de la tienda. */
+.cj { --cj-b: color-mix(in srgb, var(--fg) 12%, transparent); --cj-p: color-mix(in srgb, var(--panel) 82%, var(--bg)); }
+.cj h3, .cj h4, .cj p { margin: 0; }
+.cj .btn:disabled { opacity: .45; cursor: not-allowed; }
+.cj :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.cj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cj-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; margin-bottom: 28px; border: 1px dashed var(--muted); border-radius: 10px; font-size: 13px; color: var(--muted); }
+.cj-demo b { color: var(--fg); }
+.cj-demo div { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.cj-demo button { font: inherit; min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--cj-b); background: transparent; color: var(--fg); cursor: pointer; }
+.cj-demo button[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+
+.cj-main { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 8fr); gap: 24px; align-items: stretch; }
+.cj-izq, .cj-escena { background: var(--cj-p); border: 1px solid var(--cj-b); border-radius: 14px; min-width: 0; }
+.cj-izq { padding: 24px; }
+.cj-escena { display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 28px 0; overflow: hidden; min-height: 420px; }
+.cj-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; }
+.cj-paso { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; color: var(--muted); }
+.cj-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 1px solid var(--cj-b); }
+.cj-paso.on .cj-num { background: var(--yellow); color: var(--on-yellow); border-color: transparent; }
+.cj-paso.ok .cj-num { background: var(--ok); color: #04220f; border-color: transparent; }
+.cj .sec-title p { margin-inline: auto; }
+.cj-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; padding-top: 4px; font-size: 15px; line-height: 1.45; }
+.cj-cuerpo h3 { font-family: var(--body); font-size: 17px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.cj-cuerpo b { color: var(--fg); overflow-wrap: anywhere; }
+.cj-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.cj-izq > .cj-err { margin-top: 20px; padding: 12px 14px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--fg); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.cj-aviso { display: grid; justify-items: center; gap: 14px; padding: 56px 20px; text-align: center; color: var(--muted); background: var(--cj-p); border: 1px solid var(--cj-b); border-radius: 14px; }
+
+.cj-it { display: grid; align-content: start; gap: 2px; padding: 10px; border-radius: 10px; background: var(--raised); border: 1px solid var(--cj-b); text-align: left; min-width: 0; }
+.cj-it img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; }
+.cj-it b { font-size: 14px; line-height: 1.25; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cj-it small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cj-it em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--yellow); margin-top: 4px; }
+.cj-it.esp { border-color: var(--fuchsia); background: color-mix(in srgb, var(--fuchsia) 16%, var(--raised)); }
+
+.cj-ruleta { position: relative; overflow: hidden; }
+.cj-tira { display: flex; gap: 10px; width: max-content; padding: 14px 10px; will-change: transform; }
+.cj-tira .cj-it { width: 168px; flex: none; }
+.cj-marca { position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--yellow); }
+.cj-ruleta:not(.gira) .cj-marca { display: none; }
+.cj-abrir { display: grid; justify-items: center; gap: 12px; padding: 0 20px; text-align: center; }
+.cj-ayuda { color: var(--muted); font-size: 15px; max-width: 44ch; }
+
+.cj-premio { display: grid; justify-items: center; gap: 10px; padding: 0 24px; text-align: center; color: var(--muted); }
+.cj-premio.entra { animation: cj-entra .35s cubic-bezier(.2, .8, .2, 1); }
+.cj-premio img { width: min(320px, 80%); height: auto; }
+.cj-premio h3 { font-family: var(--title); font-size: 34px; line-height: 1.05; color: var(--fg); text-wrap: balance; }
+.cj-pre { font-size: 18px; font-weight: 700; color: var(--yellow); }
+.cj-premio.esp .cj-pre { color: var(--on-fuchsia); background: var(--fuchsia); padding: 5px 14px; border-radius: 8px; }
+.cj-nota { max-width: 46ch; margin-bottom: 8px !important; }
+.cj-nota b { color: var(--fg); }
+.cj-quedan { font-size: 13.5px; color: var(--muted); }
+.cj-abrir h3 { font-size: 22px; color: var(--fg); }
+.cj-tk { margin-top: 24px; display: grid; gap: 10px; }
+@keyframes cj-entra { from { opacity: 0; transform: scale(.96); } }
+
+.cj-dentro, .cj-reglas { margin-top: 48px; color: var(--muted); }
+.cj-dentro > h3, .cj-reglas > h3 { font-family: var(--title); font-size: 28px; color: var(--fg); margin-bottom: 6px; }
+.cj-grupo { margin-top: 22px; }
+.cj-grupo h4 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-family: var(--body); font-size: 17px; color: var(--fg); margin-bottom: 12px; }
+.cj-grupo h4 span { font-size: 14px; font-weight: 500; color: var(--muted); }
+.cj-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.cj-reglas ul { margin: 0; padding-left: 20px; line-height: 1.8; }
+
+@media (max-width: 900px) {
+  .cj-main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .cj-izq { padding: 18px 16px; }
+  .cj-escena { min-height: 340px; padding: 20px 0; }
+  .cj-tira .cj-it { width: 132px; }
+  .cj-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .cj-premio.entra { animation: none; } }
+
+/* Pestaña del panel admin */
+.cja-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; max-height: 380px; overflow-y: auto; padding: 2px; }
+.cja-it { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); cursor: pointer; min-width: 0; }
+.cja-it input { width: 18px; height: 18px; flex: none; accent-color: var(--yellow); }
+.cja-it img { width: 54px; height: 36px; object-fit: contain; flex: none; }
+.cja-it span { display: grid; min-width: 0; }
+.cja-it b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cja-it small { font-size: 12.5px; color: var(--muted); }
+.bn-cj small.cja-mal { color: var(--danger); opacity: 1; }
+.bn-cj small.cja-bien { color: var(--ok); opacity: 1; }

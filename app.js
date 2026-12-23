@@ -131,6 +131,9 @@
     var o = leerHashSteam(); if (!o) return false;
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* nada */ }
     if (o.steamerror) { cuenta.modo = "login"; cuenta.msg = o.steamerror.slice(0, 160); cuenta.msgTipo = "err"; render(); return true; }
+    var aCaja = !!(window.cajaGratis && window.cajaGratis.volver());   // salió a Steam desde la Caja gratis: vuelve ahí
+    if (aCaja) try { history.replaceState(null, "", location.pathname + location.search + "#caja-gratis"); } catch (e) { /* nada */ }
+    if (o.steam === "ok" && aCaja) { render(); cargarPerfil(); return true; }
     if (o.steam === "ok") { cuenta.modo = "perfil"; cuenta.irTab = "seg"; cuenta.msg = "✔ Steam vinculado a tu cuenta."; cuenta.msgTipo = "ok"; render(); cargarPerfil().then(function () { cuenta.msg = "✔ Steam vinculado a tu cuenta."; cuenta.msgTipo = "ok"; render(); }); return true; }
     if (!o.steamtoken) return false;
     steamPre = { sid: String(o.sid || "").replace(/\D/g, ""), nom: String(o.nom || "").slice(0, 40), av: imgSteamOk(o.av) ? String(o.av) : "", pa: String(o.pa || "").replace(/[<>\u0000-\u001f]/g, "").slice(0, 60), pu: o.pu === "1" ? true : (o.pu === "0" ? false : null) };
@@ -2203,7 +2206,7 @@
     if (!flyerOn() || admin.puede) return;
     try { if (localStorage.getItem(FLYER_NO) || sessionStorage.getItem(FLYER_VISTO)) return; } catch (e) { return; }
     setTimeout(function () {
-      if (modal || admin.puede) return;   // no tapar otra ventana que ya esté abierta
+      if (modal || admin.puede || vistaActual === "caja") return;   // no tapar otra ventana que ya esté abierta, ni la Caja gratis
       try { sessionStorage.setItem(FLYER_VISTO, "1"); } catch (e) { /* nada */ }
       modal = { tipo: "flyer" }; render();
     }, 1500);
@@ -3152,6 +3155,7 @@
 
   var VISTA_HASH = { sets: "sets", inicio: "inicio", rifas: "rifas", sorteo: "rifas", como: "rifas", ganadores: "rifas", reglas: "rifas", comprar: "comprar", vender: "vender", perfil: "perfil", "perfil/transacciones": "perfil", "perfil/seguridad": "perfil", "paginas-web": "web" };
   if (TD.tiene && TD.tiene.compro) VISTA_HASH.compro = "compro";   // "Compro inventarios y cuentas": solo LitleJacob
+  if (window.cajaGratis) VISTA_HASH["caja-gratis"] = "caja";   // caja.js (solo Rayas)
   var vistaActual = "inicio";
   function switchItems() {
     if (!admin.puede) return "";
@@ -3173,6 +3177,7 @@
   function itemsVisible() { return !!(admin.puede || (estado.secciones && estado.secciones.items)); }
   // Sets Caché (sets.js): su catálogo y su interruptor de "visible" están en live/rayasSets.
   function setsVisible() { return !!(admin.puede || (window.setsCache && window.setsCache.visible())); }
+  function cajaVisible() { return !!(window.cajaGratis && (window.cajaGratis.visible() || admin.puede)); }
   function setsOn() { return !!(window.setsCache && window.setsCache.visible()); }
   function vistaDeHash() {
     var h = String(location.hash || "").replace("#", "");
@@ -3181,6 +3186,7 @@
     else if (vistaActual === "perfil") vistaActual = "inicio";
     if (/^item\//.test(h) || /^comprar\//.test(h)) vistaActual = "comprar";
     if ((vistaActual === "comprar" || vistaActual === "vender") && !itemsVisible()) vistaActual = "inicio";
+    if (vistaActual === "caja" && !cajaVisible()) vistaActual = "inicio";
     if (vistaActual === "rifas" && !rifasVisible()) vistaActual = TD.tiene && TD.tiene.rifasPausa ? "rifasPausa" : itemsVisible() ? "comprar" : "inicio";
     return vistaActual;
   }
@@ -3218,6 +3224,7 @@
       (VISTA_HASH.compro ? lk("compro", "compro", "Compro", true) : '') +
       lk("sets", "sets", "Sets<span class=\"mk-lg\"> Caché</span>" + (setsOn() ? '' : ' 🔒'), setsVisible()) +
       lk("rifas", "rifas", "Rifas" + (rifasOn() ? '' : ' 🔒'), rifasVisible(), ' rifas') +
+      lk("caja-gratis", "caja", "Caja gratis" + (window.cajaGratis && window.cajaGratis.visible() ? '' : ' 🔒'), cajaVisible()) +
       (window.portafolioWeb ? lk("paginas-web", "web", "Páginas web", true, ' web') : '');
     var cesta = itemsVisible() && !admin.puede ? '<button type="button" class="mk-cesta" data-a="carAbrir" aria-label="Carrito' + (n ? ', ' + n + (n === 1 ? ' item' : ' items') : ', vacío') + '" title="Carrito">' + MK_SVG.cesta + (n ? '<span class="mk-n">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</button>' : '';
     var der;
@@ -3639,6 +3646,7 @@
           var c = v === "comprar";
           return '<a class="svc frame' + (estado.secciones.items ? ' gold' : '') + '" href="#' + v + '"><div class="in">' + (estado.secciones.items ? '' : '<span class="oculto-tag">🔒 Oculto para clientes</span>') + '<span class="ico">' + (c ? '🛒' : '💰') + '</span><h3>' + (c ? 'Comprar items' : 'Vender skins') + '</h3><p>' + (c ? 'Compra items de Dota 2 de forma segura.' : 'Vende tus skins de Dota 2 y cobra en saldo.') + '</p><span class="btn btn-fuchsia">' + (c ? 'Ver items' : 'Vender') + '</span></div></a>';
         }).join("") : '') +
+        (window.cajaGratis && window.cajaGratis.visible() ? '<a class="svc frame gold" href="#caja-gratis"><div class="in"><span class="ico">📦</span><h3>Caja gratis</h3><p>Pon rayas.trade en tu nick de Steam y abre una caja con un inmortal.</p><span class="btn btn-yellow">Abrir mi caja</span></div></a>' : '') +
         (setsVisible() ? '<a class="svc frame' + (setsOn() ? ' gold' : '') + '" href="#sets"><div class="in">' + (setsOn() ? '' : '<span class="oculto-tag">🔒 Oculto para clientes</span>') + '<span class="ico">🎁</span><h3>Sets Caché</h3><p>Sets de cofres de Dota 2 a buen precio, con entrega por Steam.</p><span class="btn btn-yellow">Ver sets</span></div></a>' : '') +
         (VISTA_HASH.compro ? '<a class="svc frame gold" href="#compro"><div class="in"><span class="ico">💼</span><h3>Compro</h3><p>Compro inventarios de Dota 2 y cuentas con items exclusivos. Te hago una oferta por WhatsApp.</p><span class="btn btn-fuchsia">Quiero vender</span></div></a>' : '') +
         '</div></div></section>' + (window.serviciosDig ? window.serviciosDig.html() : '') + ultimosGanadoresHtml(cerradas);
@@ -3652,7 +3660,7 @@
       var setsHtml = '<section class="section gutter" id="sets"><div class="wrap"><div id="setsSlot"></div></div></section>';
       var comproHtml = vista === "compro" ? comproPaginaHtml() : '', pausaHtml = vista === "rifasPausa" ? rifasPausaHtml() : '';
       var webHtml = '<section class="section gutter" id="paginas-web"><div class="wrap">' + (window.portafolioWeb ? window.portafolioWeb.html() : '') + '</div></section>';
-      html = a[0] + (vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
+      html = a[0] + (vista === "caja" ? '<section class="section gutter" id="caja-gratis"><div class="wrap" id="cajaSlot"></div></section>' : vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
     })();
     if (ruleta) html += modalRuleta();
     else if (modal && modal.tipo === "stock") html += stkPanelHtml();
@@ -3682,6 +3690,7 @@
     aplicarFotos();
     if (vista === "perfil" && cuenta.tab === "trans") pfFiltrar();
     if (window.setsCache) window.setsCache.montar(vista);
+    if (window.cajaGratis) window.cajaGratis.montar(vista);
     var nd = document.querySelector(".drawer-body");
     if (nd && top) nd.scrollTop = top;
   }
@@ -4369,9 +4378,10 @@
       '<div class="ulist">' + (filas || '<p class="hint">' + (fl === "pendiente" ? "🎉 No hay reclamos pendientes." : "No hay reclamos aquí.") + '</p>') + '</div>' +
       '<div class="fbtns"><button class="btn btn-ghost btn-sm" type="button" data-a="recRecargar">↻ Actualizar</button></div></div>';
   }
-  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", bonos: "🎁 Bonos y códigos", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
+  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", bonos: "🎁 Bonos y códigos", caja: "📦 Caja gratis", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
   function seccionAdmin() { var v = vistaActual; return v === "rifas" ? "rifas" : (v === "comprar" || v === "vender") ? "items" : v === "sets" ? "sets" : "inicio"; }
-  function tabsDeSeccion(sc) { return sc === "sets" ? ["setsCat", "setsStk", "setsPed"] : sc === "rifas" ? ["config", "premios", "parts", "mensual", "usuarios", "bonos", "pagina", "reclamos"] : sc === "items" ? ["config", "ventas", "items", "pedidos", "bot", "vskins", "compras", "usuarios", "bonos", "pub", "reclamos"] : ["config", "ventas", "usuarios", "bonos", "pagina", "pub", "reclamos"]; }
+  function tabsDeSeccion(sc) { var l = tabsBase(sc); if (window.cajaGratis && l.indexOf("bonos") >= 0) l.splice(l.indexOf("bonos") + 1, 0, "caja"); return l; }
+  function tabsBase(sc) { return sc === "sets" ? ["setsCat", "setsStk", "setsPed"] : sc === "rifas" ? ["config", "premios", "parts", "mensual", "usuarios", "bonos", "pagina", "reclamos"] : sc === "items" ? ["config", "ventas", "items", "pedidos", "bot", "vskins", "compras", "usuarios", "bonos", "pub", "reclamos"] : ["config", "ventas", "usuarios", "bonos", "pagina", "pub", "reclamos"]; }
   /* ---- Bot de Steam (módulo compartido bot-panel.js) ---- */
   function tabBot() {
     return window.BotPanel ? window.BotPanel.html({ token: token, projectId: FB.projectId, repintar: render, acento: "#ff8a1f", modo: "compacto", url: "bot.html" })
@@ -4386,7 +4396,7 @@
     if (admin.editando) cuerpo = '<div class="drawer-cnt">' + formPremio() + '</div>';
     else cuerpo = '<div class="tabs" role="tablist">' +
       lista.map(function (k) { return '<button class="tab" role="tab" type="button" data-a="tab" data-t="' + k + '" aria-selected="' + (admin.tab === k) + '">' + (k === "config" && sc === "inicio" ? "⚙ Configuraciones principales" : TABS_ADMIN[k]) + '</button>'; }).join("") +
-      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : admin.tab === "bonos" ? tabBonos() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
+      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : admin.tab === "bonos" ? tabBonos() : admin.tab === "caja" ? window.cajaGratis.adminHtml() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
     return '<aside class="drawer adm" role="dialog" aria-label="Panel de administración">' +
       '<div class="drawer-head"><h2>' + titulo + '</h2><div class="drawer-acts"><button class="btn btn-ghost btn-sm peligro" type="button" data-a="salir" title="Cerrar la sesión de administrador">⎋ Cerrar sesión</button><button class="btn btn-ghost btn-sm" type="button" data-a="cerrar">Cerrar panel</button></div></div>' +
       '<div class="drawer-body' + (admin.editando ? '' : ' rail') + '">' + cuerpo + '</div>' +
@@ -5688,6 +5698,8 @@
 
 
   /* Anuncio de promo de primera recarga: quitado (11/11/2026). */
+  if (window.cajaGratis) window.cajaGratis.iniciar({ sesion: uidSesion, token: token, perfil: function () { return cuenta.perfil; }, admin: function () { return admin.puede; }, steam: steamIr,
+    imgTag: imgTag, hidratar: hidratarImgs, items: function () { return items.lista; }, cargarItems: cargarItems, errSimple: errSimple, render: function () { render(); } });
   aplicarRutaCatalogo();
   if (/^#\/?comprar(\/|$)/.test(location.hash)) restaurarCatalogo();   // recargó estando en el catálogo
   render();

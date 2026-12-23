@@ -835,6 +835,9 @@ exports.preciosSteam = onRequest(
   }
 );
 
+/* ---------- Caja gratis de Rayas: ver functions/caja.js ---------- */
+exports.caja = require("./caja").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, ipDeLaPeticion }).caja;
+
 /* ---------- Entrar con Steam (OpenID): ver functions/steamlogin.js y STEAM_LOGIN.md ---------- */
 Object.assign(exports, require("./steamlogin").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID }));
 
