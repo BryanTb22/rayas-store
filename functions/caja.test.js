@@ -66,6 +66,7 @@ test("abrir: da el premio, baja 1 de stock y queda pendiente", async () => {
   const w = mundo(), r = await w.pide("u1", { accion: "abrir" });
   assert.equal(r.j.premio.n, "A"); assert.equal(r.j.estado, "pendiente"); assert.equal(w.stock("a"), 2); assert.equal(w.stock("b"), 3);
   const i = await w.pide("u1", { accion: "info" }); assert.equal(i.j.quedan, 19); assert.equal(i.j.cuenta.caja.premio.n, "A");
+  assert(!("p" in r.j.premio) && !("p" in i.j.comunes[0]) && !("p" in i.j.especiales[0]), "el cliente no recibe precios");
 });
 test("abrir: sale el especial cuando toca", async () => { const w = mundo({ az: [0.005, 0] }), r = await w.pide("u1", { accion: "abrir" }); assert.equal(r.j.premio.n, "Z"); assert.equal(r.j.premio.esp, true); assert.equal(w.stock("z"), 2); });
 test("abrir: 10 clics a la vez dan una sola caja", async () => {

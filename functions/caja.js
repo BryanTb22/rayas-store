@@ -95,7 +95,8 @@ function crear(ctx) {
     const q = await db.collection("rayas_cajas").where("uid", "==", uid).limit(1).get();
     return q.docs.length ? q.docs[0].data() : null;
   }
-  const premioJson = (c) => c ? { premio: Object.assign({ esp: !!c.especial }, c.item), estado: c.estado } : null;
+  const sinPrecio = (it) => ({ n: it.n, h: it.h, img: it.img });   // al cliente no se le muestra el precio de los items de la caja
+  const premioJson = (c) => c ? { premio: Object.assign({ esp: !!c.especial }, sinPrecio(c.item)), estado: c.estado } : null;
   // Items que pueden salir ahora. leer = función que trae varios documentos (dentro o fuera de una transacción).
   async function pozo(cfg, leer) {
     const ids = cfg.comunes.concat(cfg.especiales); if (!ids.length) return { com: [], esp: [] };
@@ -112,7 +113,7 @@ function crear(ctx) {
   async function publico() {
     if (memo && reloj() - memo.t < 60000) return memo.v;
     const cfg = cfgDe(await CFG.get()), p = cfg.activa ? await pozo(cfg, directo) : { com: [], esp: [] };
-    const v = { activa: cfg.activa, porDia: cfg.porDia, prob: p.esp.length ? cfg.prob : 0, comunes: p.com.map((x) => itemJson(x.d)), especiales: p.esp.map((x) => itemJson(x.d)), tiktok: { lj: cfg.tiktokLj, ra: cfg.tiktokRa } };
+    const v = { activa: cfg.activa, porDia: cfg.porDia, prob: p.esp.length ? cfg.prob : 0, comunes: p.com.map((x) => sinPrecio(itemJson(x.d))), especiales: p.esp.map((x) => sinPrecio(itemJson(x.d))), tiktok: { lj: cfg.tiktokLj, ra: cfg.tiktokRa } };
     memo = { t: reloj(), v: v };
     return v;
   }

@@ -85,7 +85,7 @@
     var c = e.premio, it = c.premio, falta = !DEMO && app.perfil() && !app.perfil().tradelink;
     var est = c.estado === "entregado" ? 'Ya te lo enviamos. ¡Que lo disfrutes!' : c.estado === "anulado" ? 'Este premio se anuló. Si crees que es un error, escríbenos por WhatsApp.' : 'Te lo enviamos por Steam. No quites <b>' + MARCA + '</b> de tu nick hasta recibirlo.';
     return '<div class="cj-premio' + (it.esp ? ' esp' : '') + (nuevos ? ' entra' : '') + '" role="status"><p class="cj-pre">' + (it.esp ? '¡Premio especial!' : '¡Te tocó!') + '</p>' + app.imgTag(it.img, "", ' width="256" height="170"') +
-      '<h3>' + esc(it.n) + '</h3><p>' + esc(it.h ? it.h + ' · ' : '') + 'Inmortal · ' + sol(it.p) + ' en la tienda</p><p class="cj-nota">' + est + '</p>' +
+      '<h3>' + esc(it.n) + '</h3><p>' + esc(it.h ? it.h + ' · ' : '') + 'Inmortal</p><p class="cj-nota">' + est + '</p>' +
       (falta && c.estado === "pendiente" ? '<p class="cj-nota">Falta tu link de intercambio: sin él no podemos enviártelo.</p><button type="button" class="btn btn-yellow" data-a="miCuenta">Completar mi perfil</button>' : '<a class="btn btn-yellow" href="#comprar">Ver más items</a>') + '</div>';
   }
   function escenaHtml() {
@@ -101,8 +101,8 @@
     if (!info.comunes.length) return '';
     var E = info.especiales, pe = E.length ? info.prob : 0;
     return '<div class="cj-dentro"><h3>Qué puede tocarte</h3><p>Siempre sale un inmortal. Estas son las probabilidades reales.</p>' +
-      (E.length ? '<div class="cj-grupo"><h4>Premios especiales <span>' + pct(pe) + ' en total</span></h4><div class="cj-lista">' + E.map(function (x) { return carta(x, '<em>' + sol(x.p) + ' · ' + pct(pe / E.length) + '</em>'); }).join("") + '</div></div>' : '') +
-      '<div class="cj-grupo"><h4>Inmortales <span>' + pct(1 - pe) + ' en total</span></h4><div class="cj-lista">' + info.comunes.map(function (x) { return carta(x, '<em>' + sol(x.p) + '</em>'); }).join("") + '</div></div></div>';
+      (E.length ? '<div class="cj-grupo"><h4>Premios especiales <span>' + pct(pe) + ' en total</span></h4><div class="cj-lista">' + E.map(function (x) { return carta(x, '<em>' + pct(pe / E.length) + '</em>'); }).join("") + '</div></div>' : '') +
+      '<div class="cj-grupo"><h4>Inmortales <span>' + pct(1 - pe) + ' en total</span></h4><div class="cj-lista">' + info.comunes.map(function (x) { return carta(x); }).join("") + '</div></div></div>';
   }
   function reglasHtml() {
     var t = info.tiktok || {}, l = [[t.ra, "TikTok de Rayas"], [t.lj, "TikTok de LitleJacob"]].filter(function (x) { return /^https:\/\/www\.tiktok\.com\/@/.test(x[0] || ""); });
