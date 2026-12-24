@@ -1175,9 +1175,25 @@
   function itemsGuardados() {
     try { var raw = localStorage.getItem(ITEMS_GUARDA) || "", l = raw ? JSON.parse(raw) : null; return Array.isArray(l) && l.length ? { l: l, raw: raw } : null; } catch (e) { return null; }
   }
+  /* ===== LitleJacob: Comprar = el catálogo que Bryan edita en su panel LIS (24/12/2026) =====
+     Los clientes ven esos items y esos precios, y el servidor cobra lo mismo (pedido con cat: 1). De rayas_items (lista de Rayas)
+     salen la foto, las gemas y los estilos. El admin NO: él edita rayas_items y verla mezclada le cambiaría los precios a Rayas.
+     wa = no se paga con saldo (ahora nadie lo vende o se perdería plata): "Pídelo por WhatsApp".
+     Si el catálogo no responde, se ve la lista de siempre y se cobra como siempre (sin cat). */
+  function deCatalogoPanel(lista, cat) {
+    var porId = {}; lista.forEach(function (x) { porId[x.id] = x; });
+    return cat.map(function (c) {
+      var b = porId[c.id] || { id: c.id, nombre: c.n, img: c.f || "", tipo: c.t || "", heroe: c.h || "", ranura: "", rareza: c.r || "", calidad: "", estilos: 0, estOk: "", descripcion: "", steamUsd: Number(c.s) || 0, steamAct: "", creado: "", previas: [] };
+      return Object.assign({}, b, { precio: Number(c.p), stock: 1, activo: true, cooldownHasta: "", cat: 1, wa: c.pagar ? 0 : 1 });
+    }).filter(function (x) { return x.precio > 0; });
+  }
+  function pedirCatalogoPanel() {
+    return fetch("catalogo-panel.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && Array.isArray(j.items) && j.items.length ? j.items : null; }).catch(function () { return null; });
+  }
   function cargarItems(forzar) {
     if (items.cargando || (items.cargado && !forzar)) return;
-    var cliente = !(admin.puede || esAdmin()), guardado = null;
+    var cliente = !(admin.puede || esAdmin()), guardado = null, panel = cliente && TD.tiene.catalogoPanel ? pedirCatalogoPanel() : null;
     if (cliente && !items.cargado && (guardado = itemsGuardados())) { items.lista = guardado.l; items.cargado = true; items.deGuardado = true; }
     items.cargando = true; items.err = "";
     var acc = [];
@@ -1190,7 +1206,9 @@
         return j.nextPageToken && acc.length < 2000 ? pag(j.nextPageToken) : null;
       });
     }
-    pag("").then(function () {
+    pag("").then(function () { return panel; }).then(function (cat) {
+      if (cat) acc = deCatalogoPanel(acc, cat);
+      if (cliente && (admin.puede || esAdmin())) { items.cargado = false; items.lista = []; setTimeout(function () { cargarItems(true); }, 0); return true; }   // entró el admin mientras cargaba
       var txt = cliente ? JSON.stringify(acc) : "", igual = !!(guardado && items.deGuardado && guardado.raw === txt);
       items.lista = acc; items.cargado = true; items.deGuardado = false;
       if (cliente && !igual) { try { localStorage.setItem(ITEMS_GUARDA, txt); } catch (e) { /* sin espacio: no pasa nada */ } }
@@ -1301,7 +1319,8 @@
     var porPag = porPagina(), total = Math.ceil(l.length / porPag);
     setTimeout(medirCols, 0);
     if (filtros.pag >= total) filtros.pag = Math.max(0, total - 1);
-    return '<div class="igrid">' + l.slice(filtros.pag * porPag, filtros.pag * porPag + porPag).map(itemCardHtml).join("") + '</div>' + paginadorHtml(total, filtros.pag, "itPag");
+    return (admin.puede && TD.tiene.catalogoPanel ? '<p class="hint">👁 Entraste como administrador: esta es la lista que comparten las dos tiendas. Tus clientes ven <a href="https://catalogo.litlejacob.trade" target="_blank" rel="noopener">el catálogo de tu panel LIS</a>, y ahí se cambian los precios.</p>' : '') +
+      '<div class="igrid">' + l.slice(filtros.pag * porPag, filtros.pag * porPag + porPag).map(itemCardHtml).join("") + '</div>' + paginadorHtml(total, filtros.pag, "itPag");
   }
   /* Botones de página: « 1 … 4 5 6 … 18 » (la actual resaltada). */
   function paginadorHtml(total, act, accion) {
@@ -1744,14 +1763,14 @@
     var dto = sol && it.precio > 0 && it.precio < sol ? Math.round((1 - it.precio / sol) * 100) : 0;
     var fila = function (k, v) { return v ? '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>' : ''; };
     var attrs = fila("Héroe", esc(it.heroe)) + fila("Ranura", esc(it.ranura)) + fila("Tipo", esc(it.tipo)) +
-      fila("Rareza", it.rareza ? '<i class="ipg-dot" style="background:' + col + '"></i>' + esc(it.rareza) : "") + fila("Calidad", esc(it.calidad)) + fila("Efecto Unusual", esc(efectoUnusual(it))) + fila("Disponibles", agot ? "Agotado" : String(it.stock)) +
+      fila("Rareza", it.rareza ? '<i class="ipg-dot" style="background:' + col + '"></i>' + esc(it.rareza) : "") + fila("Calidad", esc(it.calidad)) + fila("Efecto Unusual", esc(efectoUnusual(it))) + fila("Disponibles", it.cat ? "" : agot ? "Agotado" : String(it.stock)) +
       fila("Entrega", cd ? '🔒 En cooldown · el ' + esc(cdFechaLarga(it)) : "");
     var btns = agot ? '<button class="btn btn-ghost" type="button" disabled>Agotado</button>'
-      : '<button class="btn btn-fuchsia" type="button" data-a="carAdd" data-id="' + esc(it.id) + '">🛒 ' + (carro[it.id] ? '✔ En el carrito (' + carro[it.id] + ') · agregar otro' : 'Al carrito') + '</button>' +
-        '<button class="btn btn-yellow" type="button" data-a="carAhora" data-id="' + esc(it.id) + '">⚡ ' + (cd ? 'Comprar (entrega el ' + esc(cdFechaCorta(it)) + ')' : 'Comprar ahora') + '</button>';
+      : '<button class="btn btn-fuchsia" type="button" data-a="carAdd" data-id="' + esc(it.id) + '">🛒 ' + (carro[it.id] ? '✔ En el carrito' + (it.cat ? '' : ' (' + carro[it.id] + ') · agregar otro') : 'Al carrito') + '</button>' +
+        (it.wa ? '<button class="btn btn-wsp" type="button" data-a="itWsp" data-id="' + esc(it.id) + '">💬 Pídelo por WhatsApp</button>' : '<button class="btn btn-yellow" type="button" data-a="carAhora" data-id="' + esc(it.id) + '">⚡ ' + (cd ? 'Comprar (entrega el ' + esc(cdFechaCorta(it)) + ')' : 'Comprar ahora') + '</button>');
     return envol(miga(it.tipo, it.nombre, it.heroe) + '<h1 class="ipg-t">' + esc(it.nombre) + (it.activo ? '' : ' <small>(oculto)</small>') + '</h1>' +
       '<div class="ipg-grid"><div class="ipg-foto' + (imgTag(it.img, it.nombre) ? ' zoomable' : '') + '" style="--rar:' + col + '"' + (imgTag(it.img, it.nombre) ? ' data-a="zoomImg" role="button" tabindex="0" aria-label="Ampliar foto"' : '') + '>' + (imgTag(it.img, it.nombre) || '<span class="sinfoto">Sin foto</span>') + (imgTag(it.img, it.nombre) ? '<span class="ipg-lupa" aria-hidden="true">⤢</span>' : '') +
-      '<span class="ipg-tag' + (agot ? ' off' : '') + (cd ? ' cd' : '') + '">' + (agot ? 'Agotado' : cd ? '🔒 En cooldown' : (it.stock > 1 ? it.stock + ' disponibles' : 'Disponible')) + '</span></div>' +
+      (it.cat ? '' : '<span class="ipg-tag' + (agot ? ' off' : '') + (cd ? ' cd' : '') + '">' + (agot ? 'Agotado' : cd ? '🔒 En cooldown' : (it.stock > 1 ? it.stock + ' disponibles' : 'Disponible')) + '</span>') + '</div>' +
       '<div class="ipg-info"><dl class="ipg-attrs">' + attrs + '</dl>' + estilosHtml(it) + descripcionHtml(it, true) +
       '<div class="ipg-precio"><div class="pp-top"><b>' + fmtPrecio(it.precio) + '</b>' + (dto ? '<span class="pp-dto" title="Descuento frente al precio del Mercado de Steam">-' + dto + ' %</span>' : '') + '</div>' +
       steamHtml(it, true) +
@@ -1943,7 +1962,7 @@
       '<p class="resumen">Precio: <b>' + fmtPrecio(it.precio) + '</b></p>' + steamHtml(it, true) +
       (agot ? '<p class="hint" style="color:var(--danger)">Este item está agotado.</p>' : (cuenta.perfil ? '<p class="hint">Tienes <b>' + fmtSol(cuenta.perfil.creditos) + '</b> soles' + (bonoDe() > 0 ? ' y <b>S/ ' + bonoTxt() + '</b> de bono' : '') + '.</p>' : '<p class="hint">Para pagar con tu saldo entra a tu cuenta.</p>'));
     var btns = agot ? '' : ((contactos().length ? '<button class="btn btn-wsp" type="button" data-a="itWsp" data-id="' + esc(it.id) + '">💬 Comprar por WhatsApp</button>' : '') +
-      '<button class="btn btn-fuchsia" type="button" data-a="itCred" data-id="' + esc(it.id) + '">💎 Pagar con tu saldo (' + fmtPrecio(cred) + ')</button>');
+      (it.wa ? '' : '<button class="btn btn-fuchsia" type="button" data-a="itCred" data-id="' + esc(it.id) + '">💎 Pagar con tu saldo (' + fmtPrecio(cred) + ')</button>'));
     return { h: h, btns: btns };
   }
   function lineasDesc(it) { return String(it.descripcion || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -2012,7 +2031,7 @@
         '<span class="ofr-e">' + est + '</span><span class="ofr-p"><b>' + fmtPrecio(x.precio) + '</b>' + (best ? '<em class="ofr-best">Mejor precio</em>' : '') + '</span>' +
         '<span class="ofr-b">' + edit + (agot ? '<span class="ofr-ag">Agotado</span>' : (enCarro
           ? '<button type="button" class="btn btn-ghost btn-sm ofr-in" data-a="carMenos" data-id="' + esc(x.id) + '" title="Quitar del carrito">✔ En el carrito</button>'
-          : '<button type="button" class="btn btn-yellow btn-sm" data-a="carAhora" data-id="' + esc(x.id) + '"' + (cd ? ' title="Se entrega el ' + esc(cdFechaLarga(x)) + '"' : '') + '>⚡ ' + (cd ? 'Comprar (entrega el ' + esc(cdFechaCorta(x)) + ')' : 'Comprar ahora') + '</button>' +
+          : (x.wa ? '<button type="button" class="btn btn-wsp btn-sm" data-a="itWsp" data-id="' + esc(x.id) + '">💬 Por WhatsApp</button>' : '<button type="button" class="btn btn-yellow btn-sm" data-a="carAhora" data-id="' + esc(x.id) + '"' + (cd ? ' title="Se entrega el ' + esc(cdFechaLarga(x)) + '"' : '') + '>⚡ ' + (cd ? 'Comprar (entrega el ' + esc(cdFechaCorta(x)) + ')' : 'Comprar ahora') + '</button>') +
             '<button type="button" class="btn btn-ghost btn-sm ofr-cart" data-a="carAdd" data-id="' + esc(x.id) + '" aria-label="Agregar al carrito" title="Agregar al carrito">🛒</button>')) + '</span></div>';
     }
     return out;
@@ -2220,19 +2239,21 @@
     var falta = saldo === null ? 0 : Math.round((deS - saldo) * 100) / 100;
     var h = '<h3>Tu carrito 🛒</h3>' + flyerBoton() + '<div class="carl">' + l.map(function (x) {
       var id = esc(x.it.id);
-      return '<div class="carr' + (enCooldown(x.it) ? ' cd' : '') + '"><div class="carr-t"><span class="carr-img">' + (x.it.img ? imgTag(x.it.img, "", ' width="56" height="56"') : '<span class="sinfoto">—</span>') + '</span><span class="carr-n"><b>' + esc(x.it.nombre) + '</b><small>' + fmtPrecio(x.it.precio) + ' c/u</small>' + (enCooldown(x.it) ? '<small class="carr-cd">🔒 Cooldown · lo recibes el ' + esc(cdFechaCorta(x.it)) + '</small>' : '') + '</span></div>' +
+      return '<div class="carr' + (enCooldown(x.it) ? ' cd' : '') + '"><div class="carr-t"><span class="carr-img">' + (x.it.img ? imgTag(x.it.img, "", ' width="56" height="56"') : '<span class="sinfoto">—</span>') + '</span><span class="carr-n"><b>' + esc(x.it.nombre) + '</b><small>' + fmtPrecio(x.it.precio) + ' c/u</small>' + (x.it.wa ? '<small class="carr-cd">💬 Solo por WhatsApp</small>' : '') + (enCooldown(x.it) ? '<small class="carr-cd">🔒 Cooldown · lo recibes el ' + esc(cdFechaCorta(x.it)) + '</small>' : '') + '</span></div>' +
         '<div class="carr-q"><button type="button" class="btn btn-ghost btn-sm" data-a="carMenos" data-id="' + id + '" aria-label="Menos">−</button><span>' + x.qty + '</span>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-a="carMas" data-id="' + id + '" aria-label="Más"' + (x.qty >= x.it.stock ? ' disabled' : '') + '>+</button></div>' +
         '<div class="carr-s"><b>' + fmtPrecio(x.it.precio * x.qty) + '</b><button type="button" class="carr-x" data-a="carQuitar" data-id="' + id + '" aria-label="Quitar">🗑</button></div></div>';
     }).join("") + '</div>' +
       '<div class="cartot"><div class="cartot-r"><span>Subtotal</span><span>' + fmtPrecio(T.sol) + '</span></div>' +
       (bU > 0 ? '<div class="cartot-r bn-usa"><span>🎁 Se usa de tu bono</span><span>− ' + fmtPrecio(bU) + '</span></div>' : '') +
-      '<div class="cartot-r tot"><span>Total a pagar con saldo</span><b>' + fmtPrecio(deS) + '</b></div>' +
+      '<div class="cartot-r tot"><span>' + (l.some(function (x) { return x.it.wa; }) ? 'Total' : 'Total a pagar con saldo') + '</span><b>' + fmtPrecio(deS) + '</b></div>' +
       (saldo !== null ? '<div class="cartot-r"><span>Tu saldo</span><span>' + fmtPrecio(saldo) + '</span></div>' +
         (falta > 0 ? '<p class="cartot-aviso">Te faltan <b>' + fmtPrecio(falta) + '</b>. Recarga saldo o pídelo por WhatsApp.</p>' : '<div class="cartot-r"><span>Te quedarían</span><span>' + fmtPrecio(saldo - deS) + '</span></div>') : '<p class="cartot-aviso">Para pagar con tu saldo entra a tu cuenta.</p>') + '</div>';
+    var wa = l.some(function (x) { return x.it.wa; });   // con uno que va solo por WhatsApp no se puede pagar el carrito con saldo
+    if (wa) h += '<p class="cartot-aviso">Lo marcado con 💬 se pide por WhatsApp. Para pagar con tu saldo, quítalo del carrito.</p>';
     // WhatsApp primero y en verde; debajo, pagar con saldo.
     var btns = (contactos().length ? '<button class="btn btn-wsp" type="button" data-a="carWsp">💬 Pedir por WhatsApp</button>' : '') +
-      '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu ' + (bU > 0 ? (deS > 0 ? 'bono y saldo' : 'bono') : 'saldo') + ' (' + fmtPrecio(T.cred) + ')</button>' +
+      (wa ? '' : '<button class="btn btn-fuchsia" type="button" data-a="carCred">💎 Pagar con tu ' + (bU > 0 ? (deS > 0 ? 'bono y saldo' : 'bono') : 'saldo') + ' (' + fmtPrecio(T.cred) + ')</button>') +
       '<button class="btn btn-ghost btn-sm" type="button" data-a="carVaciar">Vaciar</button>' + cerrar;
     return { h: h, btns: btns };
   }
@@ -2252,10 +2273,10 @@
     var l = carroLineas(); if (!l.length) return;
     if (!cuenta.perfil) { modal = null; cuenta.modo = "login"; cuenta.msg = "Entra a tu cuenta para pagar con tu saldo."; cuenta.msgTipo = ""; render(); return; }
     if (!aceptado && cdEntregaDe(l)) { modal = cdAvisoModal(l, "carro"); render(); return; }
-    var payload = l.map(function (x) { return { id: x.it.id, qty: x.qty }; }), n = l.reduce(function (a, x) { return a + x.qty; }, 0);
+    var payload = l.map(function (x) { return x.it.cat ? { id: x.it.id, qty: x.qty, precio: x.it.precio } : { id: x.it.id, qty: x.qty }; }), n = l.reduce(function (a, x) { return a + x.qty; }, 0);
     modal = { tipo: "cargando" }; render();
     token().then(function (tk) {
-      return fetch(ITEMS_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify({ items: payload }) });
+      return fetch(ITEMS_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify(l[0].it.cat ? { items: payload, cat: 1 } : { items: payload }) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) { modal = { tipo: "error", msg: (x.j && x.j.error) || "No se pudo completar la compra." }; render(); cargarItems(true); return; }
@@ -2270,7 +2291,7 @@
     if (!aceptado && enCooldown(it)) { modal = cdAvisoModal([it], "item", id); render(); return; }
     modal = { tipo: "cargando" }; render();
     token().then(function (tk) {
-      return fetch(ITEMS_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify({ id: id }) });
+      return fetch(ITEMS_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify(it.cat ? { items: [{ id: id, qty: 1, precio: it.precio }], cat: 1 } : { id: id }) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) { modal = { tipo: "error", msg: (x.j && x.j.error) || "No se pudo completar la compra." }; render(); cargarItems(true); return; }
@@ -5206,7 +5227,7 @@
       case "borrarId": var kb = buscarPremio(t.getAttribute("data-id")); if (kb >= 0) { estado.premios.splice(kb, 1); admin.borrar = null; marcarSucio(); render(); } break;
       case "nuevaRegla": estado.textos.reglas.push(""); marcarSucio(); render(); var lr = document.querySelector('[data-edit="r:' + (estado.textos.reglas.length - 1) + '"]'); if (lr) lr.focus(); break;
       case "borrarRegla": estado.textos.reglas.splice(i, 1); marcarSucio(); render(); break;
-      case "salir": guardarSesion(null); admin.puede = false; admin.abierto = false; admin.vivo = false; admin.usuarios = null; admin.pedidos = null; cuenta.perfil = null; cuenta.bono = null; cuenta.canjes = []; cuenta.modo = null; estado = clone(publicado); sucio = false; render(); break;
+      case "salir": guardarSesion(null); admin.puede = false; if (TD.tiene.catalogoPanel) { items.cargado = false; items.lista = []; } admin.abierto = false; admin.vivo = false; admin.usuarios = null; admin.pedidos = null; cuenta.perfil = null; cuenta.bono = null; cuenta.canjes = []; cuenta.modo = null; estado = clone(publicado); sucio = false; render(); break;
     }
   });
 
@@ -5379,6 +5400,7 @@
   }
   function trasEntrar() {
     admin.puede = esAdmin();
+    if (admin.puede && TD.tiene.catalogoPanel) { items.cargado = false; items.lista = []; cargarItems(true); }   // el admin trabaja con la lista real, no con el catálogo del panel
     cuenta.msg = ""; cuenta.msgTipo = "";
     if (admin.puede) { cuenta.modo = null; admin.abierto = true; render(); return; }
     cuenta.modo = null; cuenta.pfPedido = false; render(); cargarPerfil();

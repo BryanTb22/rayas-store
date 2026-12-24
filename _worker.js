@@ -55,10 +55,31 @@ function reescribirLJ(res, esPortada) {
     .transform(res);
 }
 
+// LitleJacob muestra el catálogo que Bryan edita en su panel LIS. Se guarda la última copia buena por si el panel se está reiniciando.
+const PANEL = "https://catalogo.litlejacob.trade/api/catalogo-tienda";
+async function catalogoPanel(url) {
+  const cab = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
+  const guarda = typeof caches !== "undefined" ? caches.default : null, llave = new Request(url.origin + "/catalogo-panel-copia.json");
+  try {
+    const r = await fetch(PANEL, { signal: AbortSignal.timeout(9000) });
+    if (r.ok) {
+      const txt = await r.text();
+      if (JSON.parse(txt).items.length) {
+        if (guarda) await guarda.put(llave, new Response(txt, { headers: { "content-type": "application/json", "cache-control": "public, max-age=604800" } })).catch(() => {});
+        return new Response(txt, { headers: cab });
+      }
+    }
+  } catch (e) { /* sigue con la copia */ }
+  const c = guarda && await guarda.match(llave).catch(() => null);
+  return c ? new Response(c.body, { headers: cab }) : new Response('{"error":"sin catálogo"}', { status: 503, headers: cab });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (PRIVADO.test(decodeURIComponent(url.pathname))) return new Response("No encontrado", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+    if (url.pathname === "/catalogo-panel.json") return catalogoPanel(url);
 
     let res = await env.ASSETS.fetch(request);
     const host = url.hostname.toLowerCase();

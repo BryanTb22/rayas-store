@@ -15,6 +15,7 @@ const emails = require("./emails");
 const ia = require("./ia");
 const ventas = require("./ventas");
 const bonos = require("./bonos");
+const catPanel = require("./catalogo-panel");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -286,9 +287,16 @@ exports.comprarItem = onRequest(
     const code = sets.nuevoCodigo();
     const oRef = db.doc("orders/" + code);
     try {
+      // litlejacob.trade muestra el catálogo del panel LIS (cat: 1): se cobra ese precio y no se toca rayas_items.
+      let delPanel = null;
+      if (body.cat && tiendaDeOrigen(req) === "litlejacob") {
+        const vistos = {};
+        (Array.isArray(body.items) ? body.items : [body]).slice(0, 20).forEach((l) => { if (l) vistos[String(l.id || "").slice(0, 80)] = l.precio; });
+        delPanel = catPanel.lineas(await catPanel.leer(), unicos, vistos);
+      }
       const r = await db.runTransaction(async (tx) => {
         const uRef2 = db.doc("rayas_users/" + uid);
-        const refs = ids.map((i) => db.doc("rayas_items/" + i));
+        const refs = delPanel ? [] : ids.map((i) => db.doc("rayas_items/" + i));
         const snaps = await Promise.all(refs.map((rf) => tx.get(rf)));
         const u = await tx.get(uRef2);
         const bRef = db.doc("rayas_bonos/" + uid), bSnap = await tx.get(bRef);   // bono del cliente: se gasta primero
@@ -311,6 +319,7 @@ exports.comprarItem = onRequest(
           lineas.push({ ref: refs[k], stock: stock, qty: qty, line: line });
           total += precio * qty; count += qty;
         });
+        (delPanel || []).forEach((l) => { lineas.push({ line: l }); total += l.price * l.qty; count += l.qty; });
         total = Math.round(total * 100) / 100;
         creditos = total; // se descuentan los céntimos exactos
         if (!u.exists) throw new Error("SIN_PERFIL");
@@ -333,9 +342,10 @@ exports.comprarItem = onRequest(
         if (entrega) { pedido.entregaDesde = admin.firestore.Timestamp.fromDate(entrega); pedido.cooldownAvisado = false; }
         if (d.whatsapp) pedido.phone = String(d.whatsapp).slice(0, 40);
         if (rp.deBono > 0) pedido.bono = rp.deBono;
+        if (delPanel) pedido.delPanel = true;   // hay que conseguirlo desde el panel LIS
         tx.update(uRef2, { creditos: nuevoSaldo });
         if (rp.deBono > 0) tx.set(bRef, { saldo: rp.bonoQueda, act: FV.serverTimestamp() }, { merge: true });
-        lineas.forEach((l) => tx.update(l.ref, { stock: l.stock - l.qty }));
+        if (!delPanel) lineas.forEach((l) => tx.update(l.ref, { stock: l.stock - l.qty }));
         tx.create(oRef, pedido);
         return { saldo: nuevoSaldo, creditos: creditos, count: count, pedido: pedido, entrega: entrega, bono: rp.bonoQueda, bonoUsado: rp.deBono };
       });
@@ -361,6 +371,9 @@ exports.comprarItem = onRequest(
       if (m === "SIN_PERFIL") return res.status(400).json({ error: "Completa tu perfil antes de comprar." });
       if (m === "AGOTADO" || m === "NO_EXISTE") return res.status(400).json({ error: "Uno de los items ya no está disponible (o no alcanza el stock). Revisa tu carrito." });
       if (m === "SIN_PRECIO") return res.status(400).json({ error: "Este item no tiene precio. Pídelo por WhatsApp." });
+      if (m === "PRECIO_CAMBIO") return res.status(409).json({ error: "El precio de " + e.nombre + " cambió a S/ " + e.precio.toFixed(2) + ". No se descontó saldo: revisa y vuelve a intentar." });
+      if (m === "SOLO_WHATSAPP") return res.status(409).json({ error: e.nombre + " se pide por WhatsApp. No se descontó saldo." });
+      if (m === "CATALOGO_CAIDO") return res.status(503).json({ error: "No pudimos confirmar el precio en este momento. No se descontó saldo: prueba en unos minutos o pídelo por WhatsApp." });
       console.error("comprarItem", e);
       return res.status(500).json({ error: "No se pudo completar la compra. No se descontó saldo; intenta de nuevo." });
     }

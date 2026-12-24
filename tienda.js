@@ -60,7 +60,7 @@
       claves: {
         sesion: "lj_rifas_ses",
         carro: "lj_carro_items_v1",
-        items: "lj_items_guardados_v2",
+        items: "lj_items_guardados_v3",
         mmCostos: "lj_mm_costos",
         setsCarro: "litlejacob_cart_v1",
         setsCat: "lj_sets_guardados_v1",
@@ -69,6 +69,7 @@
       },
       tiene: {
         compro: true,
+        catalogoPanel: true,       // Comprar = el catálogo que Bryan edita en su panel LIS (24/12/2026)
         rifasPausa: true,          // si se apagan las rifas, página "Rifas en pausa"
         setsPorCuenta: false,
         setsPromo: true,
