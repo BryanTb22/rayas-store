@@ -12,6 +12,7 @@ const inv = require("./inventario");
 const sc = require("./steamcache");
 const { enviarCorreo, CORREOS_ADMIN } = require("./correo");
 const emails = require("./emails");
+const telegram = require("./telegram");
 const ia = require("./ia");
 const ventas = require("./ventas");
 const bonos = require("./bonos");
@@ -24,6 +25,7 @@ const CULQI_SECRET = defineSecret("CULQI_SECRET_KEY");   // sk_test_... / sk_liv
 const WEBHOOK_KEY = defineSecret("CULQI_WEBHOOK_KEY");   // clave inventada por ti, va en la URL del webhook
 const RESEND_KEY = defineSecret("RESEND_API_KEY");       // llave de Resend para enviar los correos
 const ANTHROPIC_KEY = defineSecret("ANTHROPIC_API_KEY"); // clave de la API de Claude (textos de venta del generador)
+const TELEGRAM_KEY = defineSecret("TELEGRAM_BOT_TOKEN");  // token del bot de Telegram que avisa los pedidos al admin
 const REGION = "us-central1";
 
 // Correos: cuánto esperar para el recordatorio del código de pago pendiente (las órdenes de Culqi duran 24 h).
@@ -266,7 +268,7 @@ function cooldownDe(it, ahora) {
   return d && isFinite(d.getTime()) && d.getTime() > ahora.getTime() ? d : null;
 }
 exports.comprarItem = onRequest(
-  { region: REGION, cors: ORIGENES, secrets: [RESEND_KEY], maxInstances: 5, timeoutSeconds: 30 },
+  { region: REGION, cors: ORIGENES, secrets: [RESEND_KEY, TELEGRAM_KEY], maxInstances: 5, timeoutSeconds: 30 },
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "Método no permitido." });
     const uid = await uidDeLaPeticion(req);
@@ -351,7 +353,10 @@ exports.comprarItem = onRequest(
       };
       await Promise.all([
         mandar(correoAdmin, emails.pedidoNuevo(p.tienda, datos), "pedido-" + code, "correoAdmin"),
-        mandar(p.email, emails.compraCliente(p.tienda, datos), "compra-" + code, "correoCliente")
+        mandar(p.email, emails.compraCliente(p.tienda, datos), "compra-" + code, "correoCliente"),
+        // Aviso al Telegram del admin (mismo pedido que el correo).
+        telegram.avisar(TELEGRAM_KEY.value(), telegram.pedidoNuevo(p.tienda, datos)).then(() => { estado.telegram = true; })
+          .catch((e) => { console.error("comprarItem telegram", e); estado.telegram = false; fallos.push("telegram: " + String((e && e.message) || e).slice(0, 160)); })
       ]);
       await oRef.update(Object.assign({}, estado, fallos.length ? { correoError: fallos.join(" | ").slice(0, 400) } : {})).catch(() => {});
       return res.json({ ok: true, code: code, creditos: r.creditos, saldo: r.saldo, bono: r.bono, bonoUsado: r.bonoUsado, count: r.count, entregaDesde: r.entrega ? r.entrega.toISOString() : null });
@@ -723,13 +728,15 @@ async function liberarPedidosEnCooldown(ahora) {
     };
     await Promise.all([
       mandar(adminMail, emails.pedidoLiberado(p.tienda || "rayas", datos), "liberado-admin-" + doc.id, "correoLiberadoAdmin"),
-      mandar(p.email, emails.itemLiberado(p.tienda || "rayas", datos), "liberado-cliente-" + doc.id, "correoLiberadoCliente")
+      mandar(p.email, emails.itemLiberado(p.tienda || "rayas", datos), "liberado-cliente-" + doc.id, "correoLiberadoCliente"),
+      telegram.avisar(TELEGRAM_KEY.value(), telegram.pedidoLiberado(p.tienda || "rayas", datos)).then(() => { estado.telegramLiberado = true; })
+        .catch((e) => { console.error("liberarCooldown telegram", e); estado.telegramLiberado = false; fallos.push("telegram: " + String((e && e.message) || e).slice(0, 160)); })
     ]);
     await doc.ref.update(Object.assign({}, estado, fallos.length ? { correoLiberadoError: fallos.join(" | ").slice(0, 400) } : {})).catch(() => {});
   }
   return { revisados: qs.size, liberados: liberados };
 }
-exports.liberarCooldown = onSchedule({ schedule: "every 1 hours", timeZone: "America/Lima", region: REGION, secrets: [RESEND_KEY], timeoutSeconds: 300 }, async () => {
+exports.liberarCooldown = onSchedule({ schedule: "every 1 hours", timeZone: "America/Lima", region: REGION, secrets: [RESEND_KEY, TELEGRAM_KEY], timeoutSeconds: 300 }, async () => {
   const r = await liberarPedidosEnCooldown(new Date());
   console.log("liberarCooldown", r);
 });
