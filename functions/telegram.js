@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 /*
  * Avisos de pedidos al Telegram del administrador (además del correo).
  * - El bot se creó con @BotFather; su token vive en el secreto TELEGRAM_BOT_TOKEN (nunca en el código).
@@ -8,7 +8,7 @@
  */
 const { MARCAS } = require("./emails");
 
-const TELEGRAM_ADMIN = ["__CHAT_ID__"]; // @TeDKinG14
+const TELEGRAM_ADMIN = ["6892153245"]; // Ted (@Valen_h2)
 
 const FOTO_FS = "https://us-central1-litlejacob-store.cloudfunctions.net/fotoCorreo?id=";
 const fotoDe = (img) => {
