@@ -2206,7 +2206,7 @@
     if (!flyerOn() || admin.puede) return;
     try { if (localStorage.getItem(FLYER_NO) || sessionStorage.getItem(FLYER_VISTO)) return; } catch (e) { return; }
     setTimeout(function () {
-      if (modal || admin.puede || vistaActual === "caja") return;   // no tapar otra ventana que ya esté abierta, ni la Caja gratis
+      if (modal || admin.puede || vistaActual === "caja" || vistaActual === "ofertas" || /^#ofertas/.test(location.hash)) return;   // no tapar otra ventana que ya esté abierta, ni la Caja gratis ni 🔥 Ofertas (ahí se paga con saldo)
       try { sessionStorage.setItem(FLYER_VISTO, "1"); } catch (e) { /* nada */ }
       modal = { tipo: "flyer" }; render();
     }, 1500);
@@ -3156,6 +3156,7 @@
   var VISTA_HASH = { sets: "sets", inicio: "inicio", rifas: "rifas", sorteo: "rifas", como: "rifas", ganadores: "rifas", reglas: "rifas", comprar: "comprar", vender: "vender", perfil: "perfil", "perfil/transacciones": "perfil", "perfil/seguridad": "perfil", "paginas-web": "web" };
   if (TD.tiene && TD.tiene.compro) VISTA_HASH.compro = "compro";   // "Compro inventarios y cuentas": solo LitleJacob
   if (window.cajaGratis) VISTA_HASH["caja-gratis"] = "caja";   // caja.js (solo Rayas)
+  if (window.ofertasWeb) VISTA_HASH.ofertas = "ofertas";   // 🔥 ofertas.js (solo Rayas, 28/12/2026)
   var vistaActual = "inicio";
   function switchItems() {
     if (!admin.puede) return "";
@@ -3178,6 +3179,7 @@
   // Sets Caché (sets.js): su catálogo y su interruptor de "visible" están en live/rayasSets.
   function setsVisible() { return !!(admin.puede || (window.setsCache && window.setsCache.visible())); }
   function cajaVisible() { return !!(window.cajaGratis && (window.cajaGratis.visible() || admin.puede)); }
+  function ofertasVisible() { return !!(window.ofertasWeb && window.ofertasWeb.visible() && itemsVisible()); }
   function setsOn() { return !!(window.setsCache && window.setsCache.visible()); }
   function vistaDeHash() {
     var h = String(location.hash || "").replace("#", "");
@@ -3187,6 +3189,7 @@
     if (/^item\//.test(h) || /^comprar\//.test(h)) vistaActual = "comprar";
     if ((vistaActual === "comprar" || vistaActual === "vender") && !itemsVisible()) vistaActual = "inicio";
     if (vistaActual === "caja" && !cajaVisible()) vistaActual = "inicio";
+    if (vistaActual === "ofertas" && !ofertasVisible()) vistaActual = "inicio";
     if (vistaActual === "rifas" && !rifasVisible()) vistaActual = TD.tiene && TD.tiene.rifasPausa ? "rifasPausa" : itemsVisible() ? "comprar" : "inicio";
     return vistaActual;
   }
@@ -3219,6 +3222,7 @@
     var p = cuenta.perfil, n = itemsVisible() ? carroN() : 0;
     function lk(h, v, txt, ok, extra) { return ok ? '<a class="mk-lk' + (vista === v ? ' on' : '') + (extra || '') + '" href="#' + h + '"' + (vista === v ? ' aria-current="page"' : '') + '>' + txt + '</a>' : ''; }
     var nav = lk("inicio", "inicio", "Inicio", true) +
+      lk("ofertas", "ofertas", "🔥 Ofertas", ofertasVisible(), ' of-nav') +
       lk("comprar", "comprar", "Comprar<span class=\"mk-lg\"> items</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       lk("vender", "vender", "Vender<span class=\"mk-lg\"> skins</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       (VISTA_HASH.compro ? lk("compro", "compro", "Compro", true) : '') +
@@ -3620,7 +3624,7 @@
       '<span class="logo"><img class="logo-img" src="' + esc(TD.logo) + '" alt="" width="36" height="36" loading="lazy">' + esc(T.logo1) + ' <i>' + esc(T.logo2) + '</i></span>' +
       '<nav class="fnav" aria-label="Enlaces rápidos"><a href="#inicio">Inicio</a>' +
         (rifasVisible() ? '<a href="#rifas">Rifas</a><a href="#como">Cómo participar</a><a href="#ganadores">Ganadores</a><a href="#reglas">Reglas</a>' : '') +
-        (itemsVisible() ? '<a href="#comprar">Comprar items</a><a href="#vender">Vender skins</a>' : '') + (setsVisible() ? '<a href="#sets">Sets Caché</a>' : '') + '<a href="#paginas-web">Páginas web</a></nav>' +
+        (ofertasVisible() ? '<a href="#ofertas">Ofertas</a>' : '') + (itemsVisible() ? '<a href="#comprar">Comprar items</a><a href="#vender">Vender skins</a>' : '') + (setsVisible() ? '<a href="#sets">Sets Caché</a>' : '') + '<a href="#paginas-web">Páginas web</a></nav>' +
       (V ? '<button type="button" class="btn btn-ghost btn-sm" data-a="editContactos">✎ Editar contactos de WhatsApp</button>'
          : (contactos().length ? '<span>WhatsApp: ' + contactos().map(function (c) { return esc(c.nombre) + ' <span class="wa">' + esc(waBonito(c.numero)) + '</span>'; }).join(' · ') + '</span>' : '')) +
       tx("span", "pie") +
@@ -3660,7 +3664,7 @@
       var setsHtml = '<section class="section gutter" id="sets"><div class="wrap"><div id="setsSlot"></div></div></section>';
       var comproHtml = vista === "compro" ? comproPaginaHtml() : '', pausaHtml = vista === "rifasPausa" ? rifasPausaHtml() : '';
       var webHtml = '<section class="section gutter" id="paginas-web"><div class="wrap">' + (window.portafolioWeb ? window.portafolioWeb.html() : '') + '</div></section>';
-      html = a[0] + (vista === "caja" ? '<section class="section gutter" id="caja-gratis"><div class="wrap" id="cajaSlot"></div></section>' : vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
+      html = a[0] + (vista === "caja" ? '<section class="section gutter" id="caja-gratis"><div class="wrap" id="cajaSlot"></div></section>' : vista === "ofertas" ? '<section class="section gutter" id="ofertas"><div class="wrap" id="ofertasSlot"></div></section>' : vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
     })();
     if (ruleta) html += modalRuleta();
     else if (modal && modal.tipo === "stock") html += stkPanelHtml();
@@ -3691,6 +3695,7 @@
     if (vista === "perfil" && cuenta.tab === "trans") pfFiltrar();
     if (window.setsCache) window.setsCache.montar(vista);
     if (window.cajaGratis) window.cajaGratis.montar(vista);
+    if (window.ofertasWeb) window.ofertasWeb.montar(vista);
     var nd = document.querySelector(".drawer-body");
     if (nd && top) nd.scrollTop = top;
   }
@@ -3723,7 +3728,7 @@
           return { id: g.id && g.id.stringValue || "", name: g.name && g.name.stringValue || "Item", qty: num("qty") || 1, price: num("price"), img: g.img && g.img.stringValue || "" };
         });
         var nUni = its.reduce(function (a, i) { return a + i.qty; }, 0);
-        return { sets: !(f.origen && f.origen.stringValue === "items"), code: f.code && f.code.stringValue || "", n: Number(f.count && f.count.integerValue || 0) || nUni, monto: Number(f.creditos && (f.creditos.integerValue || f.creditos.doubleValue) || 0), t: f.createdAt && f.createdAt.timestampValue || "", items: its, estado: f.status && f.status.stringValue || "", tienda: f.tienda && f.tienda.stringValue || "", entregaDesde: f.entregaDesde && f.entregaDesde.timestampValue || "" };
+        return { sets: !(f.origen && f.origen.stringValue === "items"), code: f.code && f.code.stringValue || "", n: Number(f.count && f.count.integerValue || 0) || nUni, monto: Number(f.creditos && (f.creditos.integerValue || f.creditos.doubleValue) || 0), t: f.createdAt && f.createdAt.timestampValue || "", items: its, estado: f.status && f.status.stringValue || "", tienda: f.tienda && f.tienda.stringValue || "", oferta: !!(f.oferta && f.oferta.booleanValue), entregaDesde: f.entregaDesde && f.entregaDesde.timestampValue || "" };
       }).filter(function (c) { return c.monto > 0; });
       if (vistaActual === "perfil") { render(); pfFiltrar(); }
     }).catch(function () { /* sin historial de compras */ });
@@ -3731,7 +3736,8 @@
   }
   /* ================= Perfil: Información personal · Transacciones · Seguridad ================= */
   var PF_TABS = [["info", "👤", "Información personal"], ["trans", "🔁", "Transacciones"], ["seg", "🔒", "Seguridad"]];
-  var PF_EST = { cooldown: "En cooldown", pendiente: "Pendiente", pagado: "Por entregar", entregado: "Entregado", cancelado: "Cancelado" };
+  var PF_EST = { cooldown: "En cooldown", pendiente: "Pendiente", pagado: "Por entregar", entregado: "Entregado", cancelado: "Cancelado", comprando: "Comprando", enviado: "Enviado a tu Steam", devuelto: "Devuelto a tu saldo", revisar: "En revisión" };
+  var PF_PUNTO = { comprando: "curso", revisar: "curso", enviado: "entregado", devuelto: "cancelado" };   // color del punto de los estados de 🔥 Ofertas
   function pfMon(n) { return "S/ " + (Math.round(Number(n) * 100) / 100).toFixed(2); }
   // La foto del item no se guarda en el pedido: se busca en el catálogo por id (o por nombre si el id ya no existe).
   function pfImgItem(it) {
@@ -3770,8 +3776,8 @@
     });
     (cuenta.compras || []).forEach(function (c) {
       var cdTxt = c.estado === "cooldown" ? "En cooldown · lo recibes el " + cdFechaCorta({ cooldownHasta: c.entregaDesde }) : "";
-      filas.push({ key: "c_" + (c.code || c.t), t: c.t, tipo: c.sets ? "sets" : "compra", titulo: c.sets ? "Compra de sets" : "Compra de items", code: c.code || "", est: c.estado || "pagado", estTxt: cdTxt || PF_EST[c.estado] || c.estado || "Pagado", monto: c.monto,
-        det: (c.items || []).map(function (i) { return { nombre: i.name, img: c.sets ? pfFotoSet(i, c.tienda) : pfImgItem(i), qty: i.qty, unit: i.price, sub: i.price * i.qty, unidad: "", estTxt: cdTxt || PF_EST[c.estado] || "", est: c.estado || "pagado" }; }),
+      filas.push({ key: "c_" + (c.code || c.t), t: c.t, tipo: c.sets ? "sets" : "compra", titulo: c.sets ? "Compra de sets" : c.oferta ? "Compra en oferta" : "Compra de items", code: c.code || "", est: PF_PUNTO[c.estado] || c.estado || "pagado", estTxt: cdTxt || PF_EST[c.estado] || c.estado || "Pagado", monto: c.monto,
+        det: (c.items || []).map(function (i) { return { nombre: i.name, img: c.sets ? pfFotoSet(i, c.tienda) : pfImgItem(i), qty: i.qty, unit: i.price, sub: i.price * i.qty, unidad: "", estTxt: cdTxt || PF_EST[c.estado] || "", est: PF_PUNTO[c.estado] || c.estado || "pagado" }; }),
         tienda: c.tienda === "litlejacob" ? "LitleJacob Store" : (c.tienda === "rayas" ? "Rayas Store" : "") });
     });
     filas.sort(function (a, b) { return String(b.t).localeCompare(String(a.t)); });
@@ -4070,7 +4076,8 @@
 
 
   /* ---- Pedidos de items (solo admin) ---- */
-  var PED_ESTADOS = [["cooldown", "🔒 En cooldown"], ["pagado", "💰 Por entregar"], ["entregado", "✅ Entregado"], ["cancelado", "✖ Cancelado"]];
+  // 🔥 Ofertas (28/12/2026): comprando / enviado / devuelto / revisar los pone comprarOferta (el panel LIS compra solo)
+  var PED_ESTADOS = [["cooldown", "🔒 En cooldown"], ["pagado", "💰 Por entregar"], ["entregado", "✅ Entregado"], ["cancelado", "✖ Cancelado"], ["comprando", "⏳ Oferta: comprando"], ["enviado", "🔥 Oferta enviada"], ["revisar", "⚠ Oferta: revisar"], ["devuelto", "↩ Oferta devuelta"]];
   function leerPedidoDoc(d) {
     var f = d.fields || {}, sv = function (k) { return f[k] && f[k].stringValue || ""; }, nv = function (k) { var x = f[k]; return x ? Number(x.doubleValue !== undefined ? x.doubleValue : x.integerValue || 0) : 0; };
     var its = ((f.items && f.items.arrayValue && f.items.arrayValue.values) || []).map(function (v) {
@@ -4195,7 +4202,7 @@
     if (admin.pedidos === null) { cargarPedidos(); return '<p class="hint">Cargando pedidos…</p>'; }
     var fl = admin.pedFiltro || "pagado", todos = admin.pedidos;
     var cuenta = function (k) { return todos.filter(function (p) { return k === "todos" || p.estado === k; }).length; };
-    var chips = [["pagado", "💰 Por entregar"], ["cooldown", "🔒 En cooldown"], ["entregado", "✅ Entregados"], ["cancelado", "✖ Cancelados"], ["todos", "Todos"]].map(function (c) {
+    var chips = [["pagado", "💰 Por entregar"], ["cooldown", "🔒 En cooldown"], ["entregado", "✅ Entregados"], ["cancelado", "✖ Cancelados"], ["enviado", "🔥 Ofertas"], ["revisar", "⚠ Revisar"], ["todos", "Todos"]].map(function (c) {
       return '<button class="subtab" type="button" role="tab" data-a="pedFiltro" data-f="' + c[0] + '" aria-selected="' + (fl === c[0]) + '">' + c[1] + ' (' + cuenta(c[0]) + ')</button>'; }).join("");
     var lista = todos.filter(function (p) { return fl === "todos" || p.estado === fl; });
     var fb = (admin.pedBusca || "").trim().toLowerCase();
