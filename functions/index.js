@@ -15,6 +15,7 @@ const emails = require("./emails");
 const ia = require("./ia");
 const ventas = require("./ventas");
 const bonos = require("./bonos");
+const ofertas = require("./ofertas");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -24,6 +25,7 @@ const CULQI_SECRET = defineSecret("CULQI_SECRET_KEY");   // sk_test_... / sk_liv
 const WEBHOOK_KEY = defineSecret("CULQI_WEBHOOK_KEY");   // clave inventada por ti, va en la URL del webhook
 const RESEND_KEY = defineSecret("RESEND_API_KEY");       // llave de Resend para enviar los correos
 const ANTHROPIC_KEY = defineSecret("ANTHROPIC_API_KEY"); // clave de la API de Claude (textos de venta del generador)
+const OFERTAS_KEY = defineSecret("OFERTAS_WEB_CLAVE");   // la misma clave que OFERTAS_WEB_CLAVE en el .env del panel LIS (🔥 Ofertas)
 const REGION = "us-central1";
 
 // Correos: cuánto esperar para el recordatorio del código de pago pendiente (las órdenes de Culqi duran 24 h).
@@ -364,6 +366,88 @@ exports.comprarItem = onRequest(
       console.error("comprarItem", e);
       return res.status(500).json({ error: "No se pudo completar la compra. No se descontó saldo; intenta de nuevo." });
     }
+  }
+);
+
+/* 🔥 OFERTAS (solo Rayas, 28/12/2026; ver functions/ofertas.js). Cobra el saldo, crea el pedido "comprando" y el panel LIS de
+ * Bryan compra el item al trade link del cliente. Si el panel asegura que no compró nada, se devuelve todo (saldo y bono). */
+exports.comprarOferta = onRequest(
+  { region: REGION, cors: ORIGENES, secrets: [OFERTAS_KEY], maxInstances: 5, timeoutSeconds: 540 },
+  async (req, res) => {
+    if (req.method !== "POST") return res.status(405).json({ error: "Método no permitido." });
+    const uid = await uidDeLaPeticion(req);
+    if (!uid) return res.status(401).json({ error: "Inicia sesión para pagar con tu saldo." });
+    if (tiendaDeOrigen(req) !== "rayas") return res.status(400).json({ error: "Las ofertas son solo de Rayas Store." });
+    const body = req.body || {};
+    const nombre = String(body.nombre || "").slice(0, 200), tradelink = String(body.tradelink || "").trim();
+    if (!nombre) return res.status(400).json({ error: "Item no válido." });
+    if (!ofertas.tradeValido(tradelink)) return res.status(400).json({ error: "Pega tu trade link completo: https://steamcommunity.com/tradeoffer/new/?partner=…&token=…" });
+    let item;
+    try { item = ofertas.elegir(await ofertas.leerLista(), nombre, body.precio); }
+    catch (e) {
+      const m = e && e.message;
+      if (m === "PRECIO_CAMBIO") return res.status(409).json({ error: "El precio cambió a S/ " + e.precio.toFixed(2) + ". No se descontó saldo: revisa y vuelve a intentar.", precio: e.precio });
+      if (m === "NO_EXISTE") return res.status(409).json({ error: "Esta oferta ya no está disponible. No se descontó saldo.", agotado: true });
+      return res.status(503).json({ error: "No pudimos confirmar la oferta en este momento. No se descontó saldo: prueba en unos minutos." });
+    }
+    const precio = Math.round(Number(item.p) * 100) / 100;
+    const code = sets.nuevoCodigo();
+    const oRef = db.doc("orders/" + code), uRef = db.doc("rayas_users/" + uid), bRef = db.doc("rayas_bonos/" + uid);
+    let cobro;
+    try {
+      cobro = await db.runTransaction(async (tx) => {
+        const [u, bSnap] = await Promise.all([tx.get(uRef), tx.get(bRef)]);
+        if (!u.exists) throw new Error("SIN_PERFIL");
+        const d = u.data();
+        const rp = bonos.repartirPago(precio, bSnap.exists ? bSnap.data().saldo : 0, Number(d.creditos || 0));
+        if (rp.falta > 0) { const er = new Error("SIN_CREDITOS"); er.falta = rp.falta; throw er; }
+        const line = { id: "oferta", name: String(item.n).slice(0, 90), qty: 1, price: precio };
+        if (/^https:\/\//i.test(String(item.f || ""))) line.img = String(item.f).slice(0, 300);
+        const pedido = {
+          code: code, customerName: String(d.nombre || "Cliente").slice(0, 60), steamId: String(d.steam || "").slice(0, 20),
+          items: [line], count: 1, subtotal: precio, discount: 0, total: precio,
+          status: "comprando", createdAt: FV.serverTimestamp(), paidWith: "creditos", creditos: rp.deSaldo, uid: uid,
+          origen: "items", oferta: true, tienda: "rayas", email: String(d.email || ""), tradelink: tradelink
+        };
+        if (d.whatsapp) pedido.phone = String(d.whatsapp).slice(0, 40);
+        if (rp.deBono > 0) pedido.bono = rp.deBono;
+        // su trade link queda en el perfil si aún no tenía uno
+        tx.update(uRef, Object.assign({ creditos: rp.saldoQueda }, String(d.tradelink || "").trim() ? {} : { tradelink: tradelink }));
+        if (rp.deBono > 0) tx.set(bRef, { saldo: rp.bonoQueda, act: FV.serverTimestamp() }, { merge: true });
+        tx.create(oRef, pedido);
+        return { deSaldo: rp.deSaldo, deBono: rp.deBono, saldo: rp.saldoQueda, bono: rp.bonoQueda, nombre: pedido.customerName };
+      });
+    } catch (e) {
+      const m = e && e.message;
+      if (m === "SIN_CREDITOS") return res.status(402).json({ error: "No te alcanza el saldo. Te faltan S/ " + e.falta.toFixed(2) + ".", falta: e.falta });
+      if (m === "SIN_PERFIL") return res.status(400).json({ error: "Completa tu perfil antes de comprar." });
+      console.error("comprarOferta cobro", e);
+      return res.status(500).json({ error: "No se pudo completar la compra. No se descontó saldo; intenta de nuevo." });
+    }
+    // Ya se cobró: desde aquí NUNCA se responde "no se descontó".
+    let r;
+    try { r = await ofertas.pedirCompra({ pedido: code, nombre: item.n, precio: precio, tradelink: tradelink, cliente: cobro.nombre }, OFERTAS_KEY.value()); }
+    catch (e) { console.error("comprarOferta panel", e); r = { estado: "revisar", mensaje: "Error al pedir la compra: " + String((e && e.message) || e).slice(0, 120) }; }
+    let saldo = cobro.saldo, bono = cobro.bono;
+    try {
+      if (r.estado === "devuelto") {
+        // devolución en una transacción y una sola vez (solo si el pedido sigue "comprando")
+        const dv = await db.runTransaction(async (tx) => {
+          const [o, u, b] = await Promise.all([tx.get(oRef), tx.get(uRef), tx.get(bRef)]);
+          if (!o.exists || o.data().status !== "comprando") return null;
+          const nuevoSaldo = bonos.cent(Number(u.exists ? u.data().creditos || 0 : 0) + cobro.deSaldo);
+          const nuevoBono = bonos.cent(Number(b.exists ? b.data().saldo || 0 : 0) + cobro.deBono);
+          if (u.exists) tx.update(uRef, { creditos: nuevoSaldo });
+          if (cobro.deBono > 0) tx.set(bRef, { saldo: nuevoBono, act: FV.serverTimestamp() }, { merge: true });
+          tx.update(oRef, { status: "devuelto", motivo: r.mensaje, devueltoEn: FV.serverTimestamp() });
+          return { saldo: nuevoSaldo, bono: nuevoBono };
+        });
+        if (dv) { saldo = dv.saldo; bono = dv.bono; }
+      } else {
+        await oRef.update(Object.assign({ status: r.estado, actualizado: FV.serverTimestamp() }, r.mensaje ? { motivo: r.mensaje } : {}));
+      }
+    } catch (e) { console.error("comprarOferta cierre", code, e); }
+    return res.json({ ok: r.estado === "enviado", estado: r.estado, code: code, mensaje: ofertas.textoCliente(r), saldo: saldo, bono: bono });
   }
 );
 
