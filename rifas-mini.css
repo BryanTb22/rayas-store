@@ -1,0 +1,54 @@
+/* =====================================================================
+   Rifas compactas: título pequeño y tarjetas más chicas para que entren más premios.
+   Prefijo "html:root body #rifas" para mandar sobre estilos.css y tema-nuevo.css.
+   Para volver al diseño grande basta con quitar esta hoja de index.html.
+   ===================================================================== */
+
+/* Título: solo "RIFAS ACTIVAS", más pequeño */
+html:root body #rifas { padding-top: 26px; }
+html:root body #rifas .sec-title.rf-mini { margin-bottom: 18px; }
+html:root body #rifas .sec-title.rf-mini h2 { font-size: clamp(26px, 3.6vw, 38px); line-height: 1.05; letter-spacing: .04em; }
+
+/* Rejilla: tarjetas angostas (2 por fila en celular) */
+html:root body #rifas .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 230px));
+  justify-content: center; gap: 16px;
+}
+@media (max-width: 560px) {
+  html:root body #rifas .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+/* Tarjeta */
+html:root body #rifas .card.frame { border-radius: 18px; }
+html:root body #rifas .card.frame > .in { border-radius: 17px; }
+html:root body #rifas .card:hover { transform: translateY(-4px); }
+html:root body #rifas .card .pic { margin: 7px 7px 0; border-radius: 12px; }
+html:root body #rifas .card .pic:not(.noimg) img,
+html:root body #rifas .card .pic:not(.noimg)::after { border-radius: 12px; }
+html:root body #rifas .card .pic.noimg .q { font-size: 30px; }
+html:root body #rifas .status { top: 8px; left: 8px; padding: 4px 9px 4px 8px; font-size: 9.5px; letter-spacing: .1em; gap: 5px; }
+html:root body #rifas .status::before { width: 5px; height: 5px; }
+html:root body #rifas .card .soon { top: 8px; right: 8px; padding: 4px 8px; font-size: 9.5px; }
+
+html:root body #rifas .card .body { padding: 10px 12px 13px; gap: 7px; }
+html:root body #rifas .rarity { padding: 2px 8px; font-size: 9.5px; letter-spacing: .12em; }
+html:root body #rifas .card h3 { font-size: 16px; line-height: 1.15; min-height: 2.3em; }
+html:root body #rifas .card .desc { font-size: 12.5px; line-height: 1.4; }
+html:root body #rifas .card .desc.vacia { display: none; }
+
+html:root body #rifas .meta { padding-top: 8px; gap: 6px 8px; }
+html:root body #rifas .card .cost { gap: 4px; }
+html:root body #rifas .card .cost b { font-size: 28px; }
+html:root body #rifas .card .cost small { font-size: 9.5px; letter-spacing: .1em; }
+html:root body #rifas .meta .pill { padding: 3px 8px; font-size: 11px; }
+html:root body #rifas .cbar { height: 6px; }
+
+html:root body #rifas .timer { font-size: 13px; padding: 4px 10px; gap: 5px; }
+html:root body #rifas .card .pill.fechas,
+html:root body #rifas .card .pill.maxp { font-size: 10.5px; padding: 3px 8px; gap: 4px; line-height: 1.3; }
+
+html:root body #rifas .card .btn { padding: 10px 10px; font-size: 12px; margin-top: 2px; letter-spacing: .04em; }
+html:root body #rifas .ctools button { width: 26px; height: 26px; font-size: 12px; }
+
+/* Botón "Agregar premio" del modo edición, del mismo tamaño que las tarjetas */
+html:root body #rifas .addcard { min-height: 260px; font-size: 14px; }
