@@ -311,7 +311,7 @@
       return { id: String(c.id || ("c" + i)), nombre: typeof c.nombre === "string" ? c.nombre : "", numero: String(c.numero || "").replace(/\D+/g, ""), activo: c.activo !== false, foto: typeof c.foto === "string" ? c.foto : "" };
     });
     st.pagos = { culqi: !!(st.pagos && st.pagos.culqi) };
-    st.secciones = { items: !!(st.secciones && st.secciones.items), rifas: !(st.secciones && st.secciones.rifas === false) };
+    st.secciones = { items: !!(st.secciones && st.secciones.items), rifas: !(st.secciones && st.secciones.rifas === false), ofertas: !!(st.secciones && st.secciones.ofertas) };
     st.yape = limpiarYape(st.yape);
     st.atajos = (Array.isArray(st.atajos) ? st.atajos : []).map(limpiarAtajo).filter(function (a) { return a.nombre; }).slice(0, 12);
     // Fotos de gemas: se suben una vez y se repiten solas en todos los items con esa gema ("n:<nombre>" o "t:<tipo>").
@@ -3179,7 +3179,9 @@
   // Sets Caché (sets.js): su catálogo y su interruptor de "visible" están en live/rayasSets.
   function setsVisible() { return !!(admin.puede || (window.setsCache && window.setsCache.visible())); }
   function cajaVisible() { return !!(window.cajaGratis && (window.cajaGratis.visible() || admin.puede)); }
-  function ofertasVisible() { return !!(window.ofertasWeb && window.ofertasWeb.visible() && itemsVisible()); }
+  // 🔥 Ofertas: interruptor en Panel admin → Configuración (estado.secciones.ofertas, 29/12/2026). Apagado = solo lo ve el admin.
+  function ofertasOn() { return !!(estado.secciones && estado.secciones.ofertas); }
+  function ofertasVisible() { return !!(window.ofertasWeb && (admin.puede || ofertasOn()) && itemsVisible()); }
   function setsOn() { return !!(window.setsCache && window.setsCache.visible()); }
   function vistaDeHash() {
     var h = String(location.hash || "").replace("#", "");
@@ -3222,7 +3224,7 @@
     var p = cuenta.perfil, n = itemsVisible() ? carroN() : 0;
     function lk(h, v, txt, ok, extra) { return ok ? '<a class="mk-lk' + (vista === v ? ' on' : '') + (extra || '') + '" href="#' + h + '"' + (vista === v ? ' aria-current="page"' : '') + '>' + txt + '</a>' : ''; }
     var nav = lk("inicio", "inicio", "Inicio", true) +
-      lk("ofertas", "ofertas", "🔥 Ofertas", ofertasVisible(), ' of-nav') +
+      lk("ofertas", "ofertas", "🔥 Ofertas" + (ofertasOn() ? '' : ' 🔒'), ofertasVisible(), ' of-nav') +
       lk("comprar", "comprar", "Comprar<span class=\"mk-lg\"> items</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       lk("vender", "vender", "Vender<span class=\"mk-lg\"> skins</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       (VISTA_HASH.compro ? lk("compro", "compro", "Compro", true) : '') +
@@ -3664,7 +3666,7 @@
       var setsHtml = '<section class="section gutter" id="sets"><div class="wrap"><div id="setsSlot"></div></div></section>';
       var comproHtml = vista === "compro" ? comproPaginaHtml() : '', pausaHtml = vista === "rifasPausa" ? rifasPausaHtml() : '';
       var webHtml = '<section class="section gutter" id="paginas-web"><div class="wrap">' + (window.portafolioWeb ? window.portafolioWeb.html() : '') + '</div></section>';
-      html = a[0] + (vista === "caja" ? '<section class="section gutter" id="caja-gratis"><div class="wrap" id="cajaSlot"></div></section>' : vista === "ofertas" ? '<section class="section gutter" id="ofertas"><div class="wrap" id="ofertasSlot"></div></section>' : vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
+      html = a[0] + (vista === "caja" ? '<section class="section gutter" id="caja-gratis"><div class="wrap" id="cajaSlot"></div></section>' : vista === "ofertas" ? (ofertasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Ofertas está oculta: solo tú (administrador) la ves. Actívala en Panel admin → Configuración.</p>') + '<section class="section gutter" id="ofertas"><div class="wrap" id="ofertasSlot"></div></section>' : vista === "web" ? webHtml : vista === "compro" ? comproHtml : vista === "rifasPausa" ? pausaHtml : vista === "sets" ? setsHtml : vista === "rifas" ? (rifasOn() ? '' : '<p class="hint oculto-aviso" style="text-align:center;margin:18px auto 0;max-width:760px">🔒 Las rifas están ocultas: solo tú (administrador) las ves. Actívalas en Panel admin → Configuración.</p>') + b[0] : (vista === "comprar" || vista === "vender") ? itemsHtml : vista === "perfil" ? perfilPaginaHtml() : inicioHtml) + b[1];
     })();
     if (ruleta) html += modalRuleta();
     else if (modal && modal.tipo === "stock") html += stkPanelHtml();
@@ -4746,6 +4748,7 @@
     var it = !!(estado.secciones && estado.secciones.items), cq = !!(estado.pagos && estado.pagos.culqi);
     return '<div class="grp cfg"><h3>' + (sc === "rifas" ? 'Configuración de rifas' : sc === "items" ? 'Configuración de compra y venta' : 'Configuraciones principales') + '</h3><p class="hint">Activa o desactiva las secciones de la página. Lo desactivado solo lo ves tú (administrador). Pulsa <b>Guardar y publicar</b> para que lo vean todos. Estas opciones son las mismas en Rayas Store y LitleJacob Store.</p>' +
       (sc === "items" ? "" : swCfg("c-rifas", rifasOn(), "🎟️ Rifas", "Sección de rifas, cómo participar, ganadores y reglas.", "VISIBLE para los clientes", "OCULTA: solo tú la ves")) +
+      (sc === "rifas" || !window.ofertasWeb ? "" : swCfg("c-ofertas", ofertasOn(), "🔥 Ofertas", "Apartado de items en oferta (75 % o menos de Steam) con compra automática a su trade link.", "VISIBLE para los clientes", "OCULTA: solo tú la ves")) +
       (sc === "rifas" ? "" : swCfg("c-items", it, "🛒 Compra y venta de items", "Comprar items, Vender skins y Carrito.", "VISIBLE para los clientes", "OCULTA: solo tú la ves")) +
       (sc !== "inicio" ? "" : swCfg("c-pagos", cq, "💳 Culqi (tarjeta / Yape)", "Botón de pago en línea para recargar saldo.", "ACTIVO: pueden recargar con tarjeta o Yape", "APAGADO: solo piden saldo por WhatsApp")) +
       (sc !== "inicio" ? "" : correosPruebaHtml()) +
@@ -5342,9 +5345,10 @@
       }).catch(function (e) { admin.subiendo = null; admin.imgErr = (e && e.message) || "No se pudo subir la imagen."; render(); });
       return;
     }
-    if (tc.classList && tc.classList.contains("c-rifas")) { estado.secciones = { items: !!estado.secciones.items, rifas: tc.checked }; marcarSucio(); render(); return; }
-    if (tc.classList && tc.classList.contains("c-items")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false }; marcarSucio(); render(); return; }
-    if (tc.classList && tc.classList.contains("c-items2")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false }; marcarSucio(); publicar(); return; }
+    if (tc.classList && tc.classList.contains("c-rifas")) { estado.secciones = { items: !!estado.secciones.items, rifas: tc.checked, ofertas: !!estado.secciones.ofertas }; marcarSucio(); render(); return; }
+    if (tc.classList && tc.classList.contains("c-ofertas")) { estado.secciones = { items: !!estado.secciones.items, rifas: estado.secciones.rifas !== false, ofertas: tc.checked }; marcarSucio(); render(); return; }
+    if (tc.classList && tc.classList.contains("c-items")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false, ofertas: !!estado.secciones.ofertas }; marcarSucio(); render(); return; }
+    if (tc.classList && tc.classList.contains("c-items2")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false, ofertas: !!estado.secciones.ofertas }; marcarSucio(); publicar(); return; }
     if (tc.classList && tc.classList.contains("c-pagos")) { estado.pagos = { culqi: tc.checked }; marcarSucio(); render(); return; }
     if (tc.classList && tc.classList.contains("c-activo")) { estado.contactos[Number(tc.getAttribute("data-i"))].activo = tc.checked; marcarSucio(); render(); return; }
     if (tc.classList && (tc.classList.contains("c-nombre") || tc.classList.contains("c-num"))) { render(); return; }
