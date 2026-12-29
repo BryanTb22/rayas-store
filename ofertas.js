@@ -16,6 +16,11 @@
   var CADA_MS = 60000;
 
   var raiz = null, lista = null, cargando = false, err = "", ts = 0, compraOn = true, reloj = 0, visto = false;
+  // 🚦 (29/12/2026, Valentin: "cuando se apague el bot quiero que se apague también en la página, que avise el horario en que se active…
+  // cada irregularidad de seguridad… que se oculte automáticamente el apartado de ofertas"). Lo manda el panel con la lista:
+  // motivo "horario" (abre = cuándo se prende el bot) · "apagado" · "sin-conexion" (el panel no contesta) · "oculta" (🚨 alarma de seguridad:
+  // el apartado desaparece para los clientes hasta que se reabra desde el panel).
+  var tienda = { abierta: true, motivo: null, abre: null };
   var f = { q: "", orden: "dto" };
   var dlg = null, c = null; // c = compra abierta { it, link, fase: "form" | "comprando" | "fin", msg, tipo, falta }
 
@@ -47,6 +52,10 @@
       cargando = false;
       if (!Array.isArray(j.items)) throw new Error("x");
       lista = j.items; ts = Number(j.ts) || Date.now(); compraOn = j.compra !== false; err = "";
+      var antes = tienda.motivo;
+      tienda = { abierta: j.abierta !== false, motivo: j.abierta === false ? String(j.motivo || "apagado") : null, abre: Number(j.abre) > 0 ? Number(j.abre) : null };
+      if (!tienda.abierta) lista = [];
+      if ((antes === "oculta") !== (tienda.motivo === "oculta") && RY() && RY().render) RY().render();   // aparece / desaparece del menú
       pintar();
     }).catch(function () { cargando = false; if (!lista) err = "No pudimos cargar las ofertas. Prueba en un momento."; pintar(); });
   }
@@ -70,11 +79,12 @@
   function pintar() {
     if (!raiz) return;
     var R = RY(), adm = R && R.admin();
-    var cab = '<div class="sec-title"><div class="kicker">Precios de remate</div><h2><span class="t1">🔥 Items</span> <span>en oferta</span></h2>' +
+    var cab = '<div class="sec-title"><div class="kicker">Precios de remate</div><h2><span class="t1">🔥 Items</span> <span>en oferta</span></h2><p class="of-inmediata">⚡ Entrega inmediata</p>' +
       '<p>Items de Dota 2 a <b>75 % o menos</b> de su precio en el Mercado de Steam. Pagas con tu saldo y te llega al instante como oferta de intercambio en Steam.</p><div class="orn">◆</div></div>';
     var pasos = '<ol class="of-pasos"><li><b>1</b>Elige y pega tu trade link</li><li><b>2</b>Pagas con tu saldo</li><li><b>3</b>Aceptas el intercambio en Steam</li></ol>';
     var cuerpo;
     if (err && !lista) cuerpo = '<div class="empty frame"><div class="in"><strong>No se pudo cargar</strong><span>' + esc(err) + '</span><button type="button" class="btn btn-ghost btn-sm" data-of="recargar">↻ Intentar de nuevo</button></div></div>';
+    else if (lista && !tienda.abierta) cuerpo = cerradoHtml(adm);
     else if (!lista) cuerpo = '<div class="of-grid sk-grid" aria-busy="true" aria-label="Cargando ofertas">' + new Array(9).join('<article class="icard sk" aria-hidden="true"><div class="ithumb"></div><div class="ibody"><i class="sk-l w80"></i><i class="sk-l w50"></i><i class="sk-l w60 tall"></i></div></article>') + '</div>';
     else {
       vistos = filtradas();
@@ -89,6 +99,28 @@
     var foco = document.activeElement && document.activeElement.id === "of-q" ? document.activeElement.selectionStart : null;
     raiz.innerHTML = cab + pasos + cuerpo;
     if (foco !== null) { var q = document.getElementById("of-q"); if (q) { q.focus(); try { q.setSelectionRange(foco, foco); } catch (x) { /* nada */ } } }
+  }
+
+  /* "hoy a las 9:00 a. m." · "mañana a las…" · "el lunes a las…" (hora de Perú) */
+  function textoAbre(t) {
+    var zona = "America/Lima", dia = function (x) { return new Date(x).toLocaleDateString("en-CA", { timeZone: zona }); };
+    var hora = new Date(t).toLocaleTimeString("es-PE", { timeZone: zona, hour: "numeric", minute: "2-digit" });
+    var ahora = Date.now();
+    if (dia(t) === dia(ahora)) return "hoy a las " + hora;
+    if (dia(t) === dia(ahora + 86400000)) return "mañana a las " + hora;
+    return "el " + new Date(t).toLocaleDateString("es-PE", { timeZone: zona, weekday: "long" }) + " a las " + hora;
+  }
+  function cerradoHtml(adm) {
+    if (tienda.motivo === "oculta") return adm
+      ? '<div class="of-cerrado alarma frame"><div class="in"><span class="of-cerrado-ico" aria-hidden="true">🚨</span><strong>Oculta por seguridad</strong><span>El panel detectó algo raro y ocultó Ofertas a los clientes (no la ven en el menú). Revisa el aviso de Telegram y reábrela en el panel LIS: 🌐 Web Rayas → Reabrir.</span></div></div>'
+      : '<div class="of-cerrado frame"><div class="in"><span class="of-cerrado-ico" aria-hidden="true">⏸️</span><strong>Ofertas no está disponible por ahora</strong><span>Vuelve más tarde.</span></div></div>';
+    var cuando = tienda.abre ? textoAbre(tienda.abre) : "";
+    var horario = tienda.motivo === "horario";
+    return '<div class="of-cerrado frame"><div class="in"><span class="of-cerrado-ico" aria-hidden="true">' + (horario ? '🌙' : '⏸️') + '</span>' +
+      '<strong>' + (horario ? 'Ofertas cerradas por ahora' : 'Ofertas en pausa') + '</strong>' +
+      (cuando ? '<span>Abrimos <b>' + esc(cuando) + '</b> (hora de Perú).</span>' : '<span>Vuelve en unos minutos: se reactivan solas.</span>') +
+      '<span class="of-cerrado-sub">Cuando abramos, los items en oferta vuelven con entrega inmediata a tu Steam.</span>' +
+      (adm ? '<span class="of-cerrado-sub">Vista de administrador: se cierra sola cuando el bot del panel está apagado.</span>' : '') + '</div></div>';
   }
 
   /* ---------- comprar ---------- */
@@ -182,9 +214,11 @@
     if (a === "abrir") { var it = vistos[Number(b.getAttribute("data-i"))]; if (it) abrir(it); }
     else if (a === "recargar") { err = ""; cargar(); pintar(); }
   }
+  cargar(true);
   window.ofertasWeb = {
     // Mostrar u ocultar a los clientes: interruptor "🔥 Ofertas" en Panel admin → Configuración (app.js → ofertasVisible, 29/12/2026).
-    visible: function () { return true; },
+    // 🚨 Con la alarma de seguridad del panel desaparece sola para los clientes (el admin la sigue viendo, con el aviso).
+    visible: function () { return tienda.motivo !== "oculta"; },
     montar: function (vista) {
       clearInterval(reloj);
       var hueco = vista === "ofertas" && document.getElementById("ofertasSlot"); if (!hueco) return;

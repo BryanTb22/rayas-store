@@ -71,8 +71,14 @@ async function ofertasPanel(url) {
       }
     }
   } catch (e) { /* sigue con la copia */ }
+  // 🚦 (29/12/2026) el panel no contesta: la web dice "en pausa" (con la hora en que abre si la copia la tenía), sin items viejos que no se
+  // podrían comprar. Si la copia ya decía "oculta" (alarma de seguridad), sigue oculta.
   const c = guarda && await guarda.match(llave).catch(() => null);
-  return c ? new Response(c.body, { headers: cab }) : new Response(JSON.stringify({ error: "sin ofertas", items: [] }), { status: 503, headers: cab });
+  let copia = null;
+  try { copia = c ? JSON.parse(await c.text()) : null; } catch (e) { copia = null; }
+  const oculta = copia && copia.motivo === "oculta";
+  const cuerpo = { ts: Date.now(), pct: 75, compra: false, abierta: false, motivo: oculta ? "oculta" : "sin-conexion", abre: (copia && Number(copia.abre)) || null, items: [] };
+  return new Response(JSON.stringify(cuerpo), { status: c ? 200 : 503, headers: cab });
 }
 
 export default {
