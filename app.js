@@ -3587,7 +3587,8 @@
       '</div></nav>' +
 
       '<section class="section gutter" id="rifas"><div class="wrap">' +
-      sec("rifasKicker", "rifasT1", "rifasT2", "rifasSub") +
+      // Título compacto: solo "Rifas activas" (sin kicker, franja de saldo ni adorno) para que se vean más premios.
+      '<div class="sec-title rf-mini"><h2>' + tx("span", "rifasT1", 'class="t1"') + ' ' + tx("span", "rifasT2") + '</h2></div>' +
       (visibles.length || V
         ? '<div class="grid">' + visibles.map(tarjeta).join("") +
           (V ? '<button type="button" class="addcard" data-a="nuevoVivo"><span>+</span>Agregar premio</button>' : '') + '</div>'
