@@ -67,3 +67,28 @@ test("textoCliente", () => {
   assert.match(o.textoCliente({ estado: "devuelto", motivo: "agotado" }), /agotó.*devolvimos/);
   assert.match(o.textoCliente({ estado: "revisar" }), /revisión/);
 });
+
+// 📦 (29/12/2026) después de "enviado": ¿aceptó, venció o la rechazó?
+test("pedirEstados: manda la clave y los pedidos; sin respuesta clara no devuelve nada", async () => {
+  let visto = null;
+  const r = await o.pedirEstados(["RY-ABC12", "<malo>", "RY-XYZ34"], "clave", async (url, op) => { visto = { url, op }; return resp(200, { ok: true, estados: { "RY-ABC12": "devuelto", "RY-XYZ34": "esperando", OTRO: "devuelto" } }); });
+  assert.equal(visto.url, o.URL_ESTADO);
+  assert.equal(visto.op.headers["x-ofertas-clave"], "clave");
+  assert.deepEqual(JSON.parse(visto.op.body), { pedidos: ["RY-ABC12", "RY-XYZ34"] });
+  assert.deepEqual(r, { "RY-ABC12": "devuelto", "RY-XYZ34": "esperando" }, "solo los pedidos que se preguntaron");
+  assert.deepEqual(await o.pedirEstados(["RY-ABC12"], "clave", async () => resp(401, { error: "Clave no válida" })), {});
+  assert.deepEqual(await o.pedirEstados(["RY-ABC12"], "clave", async () => { throw new Error("caído"); }), {});
+  assert.deepEqual(await o.pedirEstados([], "clave", async () => { throw new Error("no debería preguntar"); }), {});
+});
+
+test("trasEnvio: devuelve el saldo SOLO si la tienda devolvió el dinero; rechazado y error → revisar", () => {
+  assert.deepEqual(o.trasEnvio("entregado"), { status: "entregado", motivo: "", devolver: false });
+  assert.equal(o.trasEnvio("devuelto").devolver, true);
+  assert.equal(o.trasEnvio("devuelto").status, "devuelto");
+  assert.equal(o.trasEnvio("rechazado").devolver, false);
+  assert.equal(o.trasEnvio("rechazado").status, "revisar");
+  assert.equal(o.trasEnvio("revisar").devolver, false);
+  assert.equal(o.trasEnvio("esperando"), null);
+  assert.equal(o.trasEnvio("desconocido"), null);
+  assert.equal(o.trasEnvio(undefined), null);
+});

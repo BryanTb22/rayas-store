@@ -165,7 +165,7 @@
         (c.msg ? '<p class="of-err" role="alert">' + esc(c.msg) + '</p>' : '') +
         '<div class="of-btns"><button type="button" class="btn btn-yellow" data-of="pagar"' + (ok ? '' : ' disabled') + '>Comprar por ' + sol(it.p) + '</button>' +
         (c.falta ? '<button type="button" class="btn btn-fuchsia" data-a="recargar" data-of="soltar">💳 Recargar saldo</button>' : '') + '</div>' +
-        '<p class="hint of-nota">Se descuenta de tu saldo (primero tu bono, si tienes). Si justo se agota o cambia de precio, te devolvemos todo al instante.</p>';
+        '<p class="hint of-nota">Se descuenta de tu saldo (primero tu bono, si tienes). Si justo se agota o cambia de precio, te devolvemos todo al instante. Luego acepta la oferta de intercambio en Steam: si vence sin aceptarla, te devolvemos el saldo solo; si la rechazas, podría no devolverse.</p>';
     }
     dlg.innerHTML = cerrar + cab + h;
   }
