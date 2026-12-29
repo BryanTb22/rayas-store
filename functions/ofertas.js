@@ -10,10 +10,17 @@
  *   ok        → "enviado" (el cliente acepta la oferta de intercambio en Steam)
  *   devolver  → "devuelto": se le devuelve TODO al cliente (saldo y bono). Solo cuando el panel asegura que no compró nada.
  *   revisar / sin respuesta → "revisar": NO se devuelve solo (puede que sí se haya comprado). Bryan decide (le llega a Telegram).
- * El panel compra UNA sola vez por pedido: preguntarle otra vez con el mismo código nunca compra dos veces. */
+ * El panel compra UNA sola vez por pedido: preguntarle otra vez con el mismo código nunca compra dos veces.
+ *
+ * 📦 Después de "enviado" (29/12/2026, Valentin: "¿qué pasa si alguien compra… pero no lo llega a aceptar?"): cada 5 min
+ * (seguirOfertas en index.js) se le pregunta al panel cómo terminó el envío de los pedidos "enviado":
+ *   entregado → "entregado" · devuelto (venció/se canceló y la tienda devolvió el dinero) → se le devuelve TODO al cliente
+ *   rechazado (lo rechazó y la tienda NO devolvió: Avan) → "revisar", sin devolver (decide el dueño, le llega a Telegram)
+ *   revisar (error de la tienda) → "revisar" · esperando / desconocido → nada. */
 const PANEL = "https://catalogo.litlejacob.trade/api/ofertas-web";
 const URL_LISTA = PANEL;
 const URL_COMPRA = PANEL + "/comprar";
+const URL_ESTADO = PANEL + "/estado";
 const MAX_EDAD_MS = 5 * 60 * 1000;   // la lista con la que se cobra tiene que ser de hace menos de 5 min
 const ESPERA_MAX_MS = 7 * 60 * 1000; // cuánto se le pregunta al panel antes de dejarlo en "revisar"
 const TRADE = /^https:\/\/steamcommunity\.com\/tradeoffer\/new\/\?partner=\d{1,10}&token=[\w-]{4,20}$/;
@@ -71,7 +78,7 @@ async function pedirCompra(datos, clave, op) {
 
 /* Texto para el cliente según cómo terminó. */
 function textoCliente(r) {
-  if (r.estado === "enviado") return "¡Listo! Te enviamos el item: acepta la oferta de intercambio en Steam (revisa tus ofertas en los próximos minutos).";
+  if (r.estado === "enviado") return "¡Listo! Te enviamos el item: acepta la oferta de intercambio en Steam (revisa tus ofertas en los próximos minutos). Si vence sin aceptarla, te devolvemos el saldo solo. No la rechaces: si la rechazas, el saldo podría no devolverse.";
   if (r.estado === "devuelto") {
     if (r.motivo === "agotado") return "Se agotó justo ahora. Te devolvimos el saldo completo.";
     if (r.motivo === "precio") return "Subió de precio justo ahora. Te devolvimos el saldo completo.";
@@ -80,4 +87,28 @@ function textoCliente(r) {
   return "Tu pedido quedó en revisión: lo vemos a mano y te escribimos por WhatsApp. Tu saldo está a salvo.";
 }
 
-module.exports = { leerLista, elegir, pedirCompra, textoCliente, tradeValido, URL_LISTA, URL_COMPRA, MAX_EDAD_MS };
+/* Le pregunta al panel cómo va el envío de esos pedidos → { codigo: "esperando" | "entregado" | "devuelto" | "rechazado" |
+ * "revisar" | "desconocido" }. Sin respuesta clara → {} (no se hace nada; se vuelve a preguntar en 5 min). */
+async function pedirEstados(pedidos, clave, pedir) {
+  const lista = (pedidos || []).map(String).filter((p) => /^[A-Za-z0-9_-]{4,40}$/.test(p)).slice(0, 200);
+  if (!lista.length || !clave) return {};
+  try {
+    const r = await (pedir || fetch)(URL_ESTADO, { method: "POST", headers: { "Content-Type": "application/json", "x-ofertas-clave": clave }, body: JSON.stringify({ pedidos: lista }), signal: AbortSignal.timeout(30000) });
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    if (!j || !j.ok || !j.estados || typeof j.estados !== "object") return {};
+    const out = {};
+    for (const p of lista) if (typeof j.estados[p] === "string") out[p] = j.estados[p];
+    return out;
+  } catch (e) { return {}; }
+}
+
+/* Qué se hace con un pedido "enviado" según el panel → null (nada) o { status, motivo, devolver }. */
+function trasEnvio(estado) {
+  if (estado === "entregado") return { status: "entregado", motivo: "", devolver: false };
+  if (estado === "devuelto") return { status: "devuelto", motivo: "No aceptaste la oferta de intercambio en Steam a tiempo. Te devolvimos el saldo completo.", devolver: true };
+  if (estado === "rechazado") return { status: "revisar", motivo: "Rechazaste la oferta de intercambio en Steam. Lo revisamos y te escribimos por WhatsApp.", devolver: false };
+  if (estado === "revisar") return { status: "revisar", motivo: "Hubo un problema con el envío a tu Steam. Lo revisamos y te escribimos por WhatsApp.", devolver: false };
+  return null;
+}
+
+module.exports = { leerLista, elegir, pedirCompra, pedirEstados, trasEnvio, textoCliente, tradeValido, URL_LISTA, URL_COMPRA, URL_ESTADO, MAX_EDAD_MS };

@@ -451,6 +451,45 @@ exports.comprarOferta = onRequest(
   }
 );
 
+/* 📦 OFERTAS después de "enviado" (29/12/2026): cada 5 min pregunta al panel cómo terminó el envío de los pedidos "enviado"
+ * (ver functions/ofertas.js → trasEnvio). Si la oferta de Steam venció o se canceló y la tienda devolvió el dinero, se le
+ * devuelve TODO al cliente (saldo y bono), una sola vez. Si la rechazó y la tienda no devolvió → "revisar" (no se devuelve). */
+const SEGUIR_DIAS = 10;   // pedidos "enviado" más viejos ya no se preguntan
+exports.seguirOfertas = onSchedule({ schedule: "every 5 minutes", timeZone: "America/Lima", region: REGION, secrets: [OFERTAS_KEY], timeoutSeconds: 120, maxInstances: 1 }, async () => {
+  const snap = await db.collection("orders").where("oferta", "==", true).where("status", "==", "enviado").limit(200).get();
+  const desde = Date.now() - SEGUIR_DIAS * 86400000;
+  const docs = snap.docs.filter((d) => { const t = d.data().createdAt; return d.data().tienda === "rayas" && (!t || !t.toMillis || t.toMillis() >= desde); });
+  if (!docs.length) return;
+  const estados = await ofertas.pedirEstados(docs.map((d) => d.id), OFERTAS_KEY.value());
+  const hechos = [];
+  for (const d of docs) {
+    const paso = ofertas.trasEnvio(estados[d.id]);
+    if (!paso) continue;
+    try {
+      const listo = await db.runTransaction(async (tx) => {
+        const o = await tx.get(d.ref);
+        if (!o.exists || o.data().status !== "enviado") return false;   // ya lo movió otro (o el admin): nada
+        const p = o.data();
+        const cambio = { status: paso.status, actualizado: FV.serverTimestamp(), envio: estados[d.id] };
+        if (paso.motivo) cambio.motivo = paso.motivo;
+        if (paso.devolver && p.uid) {
+          const uRef = db.doc("rayas_users/" + p.uid), bRef = db.doc("rayas_bonos/" + p.uid);
+          const [u, b] = await Promise.all([tx.get(uRef), tx.get(bRef)]);
+          const deSaldo = Number(p.creditos || 0), deBono = Number(p.bono || 0);
+          if (u.exists && deSaldo > 0) tx.update(uRef, { creditos: bonos.cent(Number(u.data().creditos || 0) + deSaldo) });
+          if (deBono > 0) tx.set(bRef, { saldo: bonos.cent(Number(b.exists ? b.data().saldo || 0 : 0) + deBono), act: FV.serverTimestamp() }, { merge: true });
+          cambio.devueltoEn = FV.serverTimestamp();
+        } else if (paso.devolver) { cambio.status = "revisar"; cambio.motivo = "No aceptó la oferta y la tienda devolvió el dinero, pero el pedido no tiene cliente: devolver a mano."; }
+        if (paso.status === "entregado") cambio.entregadoEn = FV.serverTimestamp();
+        tx.update(d.ref, cambio);
+        return true;
+      });
+      if (listo) hechos.push(d.id + "→" + estados[d.id]);
+    } catch (e) { console.error("seguirOfertas", d.id, e); }
+  }
+  if (hechos.length) console.log("seguirOfertas", hechos.join(", "));
+});
+
 /* Límite de consultas: cuenta intentos por clave (IP o steamId) en una ventana de tiempo, con Firestore. */
 async function dentroDelLimite(clave, max, ventanaMs) {
   const id = "inv_" + crypto.createHash("sha256").update(String(clave)).digest("hex").slice(0, 32);
