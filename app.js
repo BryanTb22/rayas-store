@@ -3181,7 +3181,7 @@
   function cajaVisible() { return !!(window.cajaGratis && (window.cajaGratis.visible() || admin.puede)); }
   // 🔥 Ofertas: interruptor en Panel admin → Configuración (estado.secciones.ofertas, 29/12/2026). Apagado = solo lo ve el admin.
   function ofertasOn() { return !!(estado.secciones && estado.secciones.ofertas); }
-  function ofertasVisible() { return !!(window.ofertasWeb && (admin.puede || ofertasOn()) && itemsVisible()); }
+  function ofertasVisible() { return !!(window.ofertasWeb && (admin.puede || (ofertasOn() && window.ofertasWeb.visible())) && itemsVisible()); }   // 🚨 visible() = false con la alarma de seguridad del panel
   function setsOn() { return !!(window.setsCache && window.setsCache.visible()); }
   function vistaDeHash() {
     var h = String(location.hash || "").replace("#", "");
