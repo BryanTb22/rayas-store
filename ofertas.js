@@ -14,7 +14,6 @@
   var RAR_ES = { Arcana: "Arcano", Immortal: "Inmortal", Legendary: "Legendario", Mythical: "Mítico", Rare: "Raro", Uncommon: "Poco común", Common: "Común" };
   var COLOR = { ARCANO: "#ade55c", INMORTAL: "#e4ae39", LEGENDARIO: "#d32ce6", "MÍTICO": "#8847ff", RARO: "#4b69ff", "POCO COMÚN": "#5e98d9", "COMÚN": "#b0c3d9" };
   var CADA_MS = 60000;
-  var ACTIVA = false;   // false = oculto para los clientes (el admin lo sigue viendo)
 
   var raiz = null, lista = null, cargando = false, err = "", ts = 0, compraOn = true, reloj = 0, visto = false;
   var f = { q: "", orden: "dto" };
@@ -184,9 +183,8 @@
     else if (a === "recargar") { err = ""; cargar(); pintar(); }
   }
   window.ofertasWeb = {
-    // 🙈 (28/12/2026, Valentin: "oculta ese apartado de ofertas por ahora, habrá que hacer un par de arreglos"): solo lo ve el admin.
-    // Para mostrarlo otra vez a los clientes: ACTIVA = true.
-    visible: function () { return ACTIVA || !!(RY() && RY().admin()); },
+    // Mostrar u ocultar a los clientes: interruptor "🔥 Ofertas" en Panel admin → Configuración (app.js → ofertasVisible, 29/12/2026).
+    visible: function () { return true; },
     montar: function (vista) {
       clearInterval(reloj);
       var hueco = vista === "ofertas" && document.getElementById("ofertasSlot"); if (!hueco) return;
