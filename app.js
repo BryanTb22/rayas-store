@@ -3181,6 +3181,9 @@
   function cajaVisible() { return !!(window.cajaGratis && (window.cajaGratis.visible() || admin.puede)); }
   // 🔥 Ofertas: interruptor en Panel admin → Configuración (estado.secciones.ofertas, 29/12/2026). Apagado = solo lo ve el admin.
   function ofertasOn() { return !!(estado.secciones && estado.secciones.ofertas); }
+  // 🔥 Llama animada del menú (29/12/2026, Valentin: "dale animación a ese fuego, que se vea un poco más grande y que se mueva con un color
+  // llamativo para que la mirada del cliente se vaya directo a él"). SVG con degradado (el emoji salía en blanco y negro con la letra del menú).
+  var FUEGO_OFERTAS = '<span class="of-fuego" aria-hidden="true"><svg viewBox="0 0 24 32" focusable="false"><defs><linearGradient id="ofFuegoG" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff1f00"/><stop offset=".5" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffe14d"/></linearGradient></defs><path class="of-fuego-a" fill="url(#ofFuegoG)" d="M12 1c1.5 5.2 7.8 8.4 7.8 16.3a7.8 7.8 0 0 1-15.6 0c0-3.6 1.8-6.3 3.9-8.2-.1 2.4.7 4.3 2.3 5.3C10.6 9.8 11 5.6 12 1z"/><path class="of-fuego-b" fill="#fff4b8" d="M12 15.5c.9 2.6 3.6 4 3.6 7.4a3.6 3.6 0 0 1-7.2 0c0-1.9 1.1-3.2 2.2-4 .1 1.2.6 2 1.4 2.4-.2-2-.3-3.8 0-5.8z"/></svg></span>';
   function ofertasVisible() { return !!(window.ofertasWeb && (admin.puede || (ofertasOn() && window.ofertasWeb.visible())) && itemsVisible()); }   // 🚨 visible() = false con la alarma de seguridad del panel
   function setsOn() { return !!(window.setsCache && window.setsCache.visible()); }
   function vistaDeHash() {
@@ -3224,7 +3227,7 @@
     var p = cuenta.perfil, n = itemsVisible() ? carroN() : 0;
     function lk(h, v, txt, ok, extra) { return ok ? '<a class="mk-lk' + (vista === v ? ' on' : '') + (extra || '') + '" href="#' + h + '"' + (vista === v ? ' aria-current="page"' : '') + '>' + txt + '</a>' : ''; }
     var nav = lk("inicio", "inicio", "Inicio", true) +
-      lk("ofertas", "ofertas", "🔥 Ofertas" + (ofertasOn() ? '' : ' 🔒'), ofertasVisible(), ' of-nav') +
+      lk("ofertas", "ofertas", FUEGO_OFERTAS + "Ofertas" + (ofertasOn() ? '' : ' 🔒'), ofertasVisible(), ' of-nav') +
       lk("comprar", "comprar", "Comprar<span class=\"mk-lg\"> items</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       lk("vender", "vender", "Vender<span class=\"mk-lg\"> skins</span>" + (estado.secciones.items ? '' : ' 🔒'), itemsVisible()) +
       (VISTA_HASH.compro ? lk("compro", "compro", "Compro", true) : '') +
