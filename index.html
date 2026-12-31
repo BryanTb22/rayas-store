@@ -67,15 +67,24 @@
      el diseño normal (sus archivos no se tocan; Halloween usa copias hw-*.css + tema-halloween.css/js).
      Forzar en este navegador:  ?temporada=halloween  ·  ?temporada=normal  ·  ?temporada=auto (volver a la fecha) */
   var HW_DESDE = 1001, HW_HASTA = 1109, hoy = new Date(), md = (hoy.getMonth() + 1) * 100 + hoy.getDate(), hw = md >= HW_DESDE && md <= HW_HASTA;
-  /* TEMPORADA NAVIDAD (opción A "Nieve ligera"): del 1 de diciembre al 6 de enero (Bajada de Reyes).
+  /* TEMPORADA NAVIDAD (opción A "Nieve ligera"): del 1 al 30 de diciembre.
      Solo agrega nieve suave, el logo del tigre con gorro y copos ❄ en los títulos (tema-navidad.css/js). ?temporada=navidad para forzarla. */
-  var nv = md >= 1201 || md <= 106;
+  var nv = md >= 1201 && md <= 1230;
+  /* TEMPORADA AÑO NUEVO (opción C "Medianoche con fuegos"): del 31 de diciembre al 10 de enero. Reemplaza a la Navidad.
+     Toques dorados en vez de rosados, cartel "¡Feliz 2027!" y fuegos artificiales dorados (tema-anio-nuevo.css/js). ?temporada=anionuevo para forzarla. */
+  var an = md >= 1231 || md <= 110;
   try {
     var tq = (location.search.match(/[?&]temporada=([a-z]+)/) || [])[1];
-    if (tq === "halloween" || tq === "navidad" || tq === "normal") localStorage.setItem(K.temporada, tq); else if (tq === "auto") localStorage.removeItem(K.temporada);
-    var tf = localStorage.getItem(K.temporada); if (tf) { hw = tf === "halloween"; nv = tf === "navidad"; }
+    if (tq === "halloween" || tq === "navidad" || tq === "anionuevo" || tq === "normal") localStorage.setItem(K.temporada, tq); else if (tq === "auto") localStorage.removeItem(K.temporada);
+    var tf = localStorage.getItem(K.temporada);
+    if (tf === "navidad" && tq !== "navidad" && (md >= 1231 || md <= 110)) { localStorage.removeItem(K.temporada); tf = null; }   // la Navidad forzada se olvida sola al llegar Año Nuevo
+    if (tf) { hw = tf === "halloween"; nv = tf === "navidad"; an = tf === "anionuevo"; }
   } catch (e) { /* sin almacenamiento: manda la fecha */ }
-  if (LJ) hw = nv = false;   // PENDIENTE (antes del 1/10/2027): Halloween de LitleJacob en el código único (temporada.js / HW_CONFIG)
+  if (LJ) hw = nv = an = false;   // PENDIENTE (antes del 1/10/2027): Halloween de LitleJacob en el código único (temporada.js / HW_CONFIG)
+  if (an) {
+    document.documentElement.className += " an";
+    document.addEventListener("DOMContentLoaded", function () { var as = document.createElement("script"); as.src = "tema-anio-nuevo.js?v=1"; document.body.appendChild(as); });
+  }
   if (nv) {
     document.documentElement.className += " nv";
     if (window.TIENDA) window.TIENDA.logo = "img/logo-navidad.webp";
@@ -90,10 +99,11 @@
   }
   var l = document.createElement("link"); l.rel = "stylesheet"; l.href = hw ? "hw-tema-nuevo.css?v=1" : "tema-nuevo.css?v=27"; document.head.appendChild(l);
   if (hw) { var th = document.createElement("link"); th.rel = "stylesheet"; th.href = "tema-halloween.css?v=1"; document.head.appendChild(th); }
+  if (an) { var ac = document.createElement("link"); ac.rel = "stylesheet"; ac.href = "tema-anio-nuevo.css?v=1"; document.head.appendChild(ac); }   // después del tema nuevo para poder cambiar sus colores
   temaLJ();
   catalogo();
   document.addEventListener("DOMContentLoaded", function () {
-    var s = document.createElement("script"); s.src = "tema-nuevo.js?v=8"; document.body.appendChild(s);
+    var s = document.createElement("script"); s.src = "tema-nuevo.js?v=9"; document.body.appendChild(s);
     if (!hw) return;
     var lg = document.createElement("link"); lg.rel = "stylesheet"; lg.href = "hw-legal.css?v=2"; document.head.appendChild(lg);
     var h = document.createElement("script"); h.src = "tema-halloween.js?v=1"; document.body.appendChild(h);
