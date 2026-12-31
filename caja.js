@@ -181,6 +181,13 @@
     pedir({ accion: "admin" }).then(function (j) { A.cargando = false; if (!sinCfg || !A.cfg) { A.cfg = j.config; A.cfg.probTxt = String(Math.round(j.config.prob * 10000) / 100); } A.cajas = j.cajas; A.hoy = j.hoy; app.render(); })
       .catch(function (x) { A.cargando = false; A.ok = false; A.msg = /Failed to fetch|NetworkError/i.test(String(x && x.message)) ? "El servicio de la caja todavía no está desplegado o no hay internet." : app.errSimple(x && x.message); app.render(); });
   }
+  var MAX_SEL = { comunes: 60, especiales: 10 };
+  // Saca de la caja los items que ya no existen en el catálogo: no se ven en la lista y no se podrían desmarcar.
+  function admLimpiar() {
+    var l = app.items(); if (!A.cfg || !l || !l.length) return;
+    var hay = {}; l.forEach(function (i) { hay[i.id] = true; });
+    ["comunes", "especiales"].forEach(function (k) { A.cfg[k] = A.cfg[k].filter(function (id) { return hay[id]; }); });
+  }
   function admCandidatos(espe) {
     var c = A.cfg, tope = Number(c.tope) || 0, sel = espe ? c.especiales : c.comunes;
     return app.items().filter(function (i) {
@@ -205,14 +212,14 @@
       if (!A.cargando && !A.msg) admCargar();
       return '<div class="grp"><p class="hint">' + (A.msg ? esc(A.msg) : 'Cargando la caja…') + '</p>' + (A.msg ? '<div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="recargar">↻ Intentar de nuevo</button></div>' : '') + '</div>';
     }
-    app.cargarItems();
+    app.cargarItems(); admLimpiar();
     var c = A.cfg, pend = A.cajas.filter(function (x) { return x.estado === "pendiente"; }), l = A.ver === "pendiente" ? pend : A.cajas;
     return '<div class="grp"><h3>Caja gratis</h3><label class="chk"><input type="checkbox" data-cja-f="activa"' + (c.activa ? ' checked' : '') + '> Mostrar la caja gratis a los clientes de Rayas</label>' +
       '<p class="hint">Hoy se abrieron <b>' + A.hoy + '</b>. <span id="cja-costo">' + costoTxt() + '</span></p>' +
       campo("porDia", "Cajas por día", 'type="number" min="1" max="300" step="1"') + campo("probTxt", "Probabilidad de los especiales, en total (%)", 'type="text" inputmode="decimal"') + campo("tope", "Precio máximo de los comunes (S/)", 'type="number" min="0.1" max="2" step="0.1"') +
       campo("tiktokRa", "TikTok de Rayas (opcional, ej. @usuario)") + campo("tiktokLj", "TikTok de LitleJacob (opcional)") + '</div>' +
       '<div class="grp"><h3>Comunes (<span id="cja-n-comunes">' + c.comunes.length + '</span>)</h3><p class="hint">Todos salen con la misma probabilidad. Máximo 60. El que se queda sin stock deja de salir solo.</p><div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="todos">Marcar todos</button><button type="button" class="btn btn-ghost btn-sm" data-cja="ninguno">Quitar todos</button></div>' + admLista(false) + '</div>' +
-      '<div class="grp"><h3>Especiales (<span id="cja-n-especiales">' + c.especiales.length + '</span>)</h3><p class="hint">Inmortales de S/ 3 a S/ 10. Se reparten la probabilidad de arriba.</p>' + admLista(true) + '</div>' +
+      '<div class="grp"><h3>Especiales (<span id="cja-n-especiales">' + c.especiales.length + '</span>/10)</h3><p class="hint">Inmortales de S/ 3 a S/ 10. Máximo 10. Se reparten la probabilidad de arriba.</p>' + admLista(true) + '</div>' +
       '<div class="grp"><div class="fbtns"><button type="button" class="btn btn-yellow" data-cja="guardar"' + (A.guardando ? ' disabled' : '') + '>' + (A.guardando ? 'Guardando…' : 'Guardar caja') + '</button></div>' + (A.msg ? '<p class="hint" role="' + (A.ok ? 'status' : 'alert') + '" style="color:var(--' + (A.ok ? 'ok' : 'danger') + ')">' + esc(A.msg) + '</p>' : '') + '</div>' +
       '<div class="grp"><h3>Premios</h3><div class="subtabs" role="tablist"><button type="button" class="chip" role="tab" data-cja="ver" data-v="pendiente" aria-selected="' + (A.ver === "pendiente") + '">Por entregar (' + pend.length + ')</button><button type="button" class="chip" role="tab" data-cja="ver" data-v="todos" aria-selected="' + (A.ver !== "pendiente") + '">Todos (' + A.cajas.length + ')</button></div>' +
       '<div class="bn-cjs">' + (l.map(admCaja).join("") || '<p class="hint">' + (A.ver === "pendiente" ? 'No hay premios por entregar.' : 'Todavía nadie abrió una caja.') + '</p>') + '</div><div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="recargar">↻ Actualizar</button></div></div>';
@@ -227,7 +234,9 @@
       '<div class="bn-cod-b">' + (x.estado === "pendiente" ? b("nick", "Revisar nick") + b("entregado", "✔ Entregado", "btn-yellow") + b("anulado", A.seguro === x.id ? "¿Seguro? Toca otra vez" : "Anular") : x.estado === "entregado" ? b("pendiente", "↺ Pendiente") : '') + '</div></div>';
   }
   function admGuardar() {
+    admLimpiar();
     var c = A.cfg, p = Number(String(c.probTxt).replace(",", "."));
+    if (c.especiales.length > MAX_SEL.especiales) { A.ok = false; A.msg = "Tienes " + c.especiales.length + " especiales marcados. Desmarca " + (c.especiales.length - MAX_SEL.especiales) + " (máximo 10)."; app.render(); return; }
     A.guardando = true; A.msg = ""; app.render();
     pedir({ accion: "guardar", config: { activa: c.activa, porDia: Number(c.porDia), prob: String(c.probTxt).trim() === "" ? NaN : Math.round(p * 100) / 10000, tope: Number(c.tope), comunes: c.comunes, especiales: c.especiales, tiktokLj: c.tiktokLj, tiktokRa: c.tiktokRa } })
       .then(function (j) { A.cfg = Object.assign(j.config, { probTxt: String(Math.round(j.config.prob * 10000) / 100) }); activa = j.config.activa; info = null; quien = null; A.ok = true; A.msg = j.config.activa ? "Guardado. La caja ya se ve en Rayas." : "Guardado. La caja está apagada."; })
@@ -249,7 +258,12 @@
   document.addEventListener("input", function (ev) {
     var t = ev.target, k = t.getAttribute && t.getAttribute("data-cja-f"), s = t.getAttribute && t.getAttribute("data-cja-sel"); if (!A.cfg || !k && !s) return;
     if (k) A.cfg[k] = t.type === "checkbox" ? t.checked : t.value;
-    else { A.cfg[s] = A.cfg[s].filter(function (x) { return x !== t.value; }); if (t.checked) A.cfg[s].push(t.value); document.getElementById("cja-n-" + s).textContent = A.cfg[s].length; }
+    else {
+      A.cfg[s] = A.cfg[s].filter(function (x) { return x !== t.value; });
+      if (t.checked && A.cfg[s].length >= MAX_SEL[s]) { t.checked = false; A.ok = false; A.msg = "Máximo " + MAX_SEL[s] + " " + s + ". Desmarca otro primero."; app.render(); return; }
+      if (t.checked) A.cfg[s].push(t.value);
+      document.getElementById("cja-n-" + s).textContent = A.cfg[s].length;
+    }
     var c = document.getElementById("cja-costo"); if (c) c.innerHTML = costoTxt();
   });
 
