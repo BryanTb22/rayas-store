@@ -586,7 +586,7 @@
   function yapeAutoHtml(m) {
     var cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>', h = "", btns = "";
     if (m.tipo === "yapeAuto") {
-      h = '<h3>Recargar con Yape 💜</h3><p class="hint">Tu saldo se suma <b>solo</b>, en menos de un minuto y <b>sin comisión</b>. Desde S/ ' + YA.min + ' hasta S/ ' + YA.max + '.</p>' +
+      h = '<h3>Recargar con Yape 💜</h3><p class="hint">Tu saldo se suma <b>solo</b>, en menos de un minuto y <b>sin comisión</b>. Desde S/ ' + YA.min + ' hasta S/ ' + YA.max + '. <b>Paga desde la app Yape</b> (desde Plin u otros bancos no se suma solo).</p>' +
         '<p class="hint"><b>1.</b> Elige cuánto quieres recargar</p>' +
         '<div class="packs ya-packs">' + YA.montos.map(function (s) {
           return '<button class="btn btn-yellow pack' + (m.sel === s ? ' sel' : '') + '" type="button" data-a="yaMonto" data-s="' + s + '" aria-pressed="' + (m.sel === s) + '"><b>S/ ' + s + '</b></button>';
@@ -605,15 +605,15 @@
       h = '<h3>Yapea este monto exacto 💜</h3>' +
         '<div class="ya-monto"><small>Monto a yapear</small><b>S/ ' + m.monto.toFixed(2) + '</b>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-a="yaCopiar">' + (m.copiado ? '✔ Copiado' : 'Copiar monto') + '</button></div>' +
-        '<p class="ya-ojo">⚠️ Escribe el monto <b>con los céntimos (.' + cent + ')</b>. Si yapeas otro monto, tu saldo no se suma solo.</p>' +
+        '<p class="ya-ojo">⚠️ Paga <b>desde la app Yape</b> y escribe el monto <b>con los céntimos (.' + cent + ')</b>. Si pagas desde Plin u otro banco, o con otro monto, tu saldo <b>no se suma solo</b>.</p>' +
         '<div class="yapeqr ya-qr"><img src="' + esc(YA.qr) + '" alt="QR de Yape' + (yp.nombre ? ' de ' + esc(yp.nombre) : '') + '" width="280" height="400"></div>' +
         (yp.numero ? '<p class="hint" style="text-align:center">o yapea al <b>' + esc(yp.numero) + '</b></p>' : '') +
         '<div class="ya-estado' + (quedan ? '' : ' fin') + '" role="status"><span class="ya-spin" aria-hidden="true"></span><span class="ya-esp">Esperando tu Yape… te quedan <b class="ya-reloj">' + reloj + '</b></span><span class="ya-fin">Se acabó el tiempo. Si ya yapeaste, espera un momento…</span></div>' +
-        '<p class="hint" style="font-size:.8rem"><b>1.</b> Abre Yape y escanea el QR. <b>2.</b> Escribe <b>S/ ' + m.monto.toFixed(2) + '</b> y paga. <b>3.</b> Listo: tu saldo se suma solo. Puedes cerrar esta ventana, se suma igual.</p>';
+        '<p class="hint" style="font-size:.8rem"><b>1.</b> Abre la app <b>Yape</b> (no Plin ni la app de tu banco) y escanea el QR. <b>2.</b> Escribe <b>S/ ' + m.monto.toFixed(2) + '</b> y paga. <b>3.</b> Listo: tu saldo se suma solo. Puedes cerrar esta ventana, se suma igual.</p>';
       btns = '<a class="btn btn-ghost btn-sm" href="' + esc(YA.qr) + '" download="yape-rayas-store.webp">⬇ Descargar QR</a>' + cerrar;
     } else if (m.tipo === "yapeAutoVencido") {
       h = '<h3>Se acabó el tiempo ⏰</h3><p class="hint">No nos llegó un Yape de <b>S/ ' + Number(m.monto).toFixed(2) + '</b> en los ' + 10 + ' minutos.</p>' +
-        '<p class="hint"><b>¿Ya yapeaste?</b> No te preocupes: escríbenos por WhatsApp con tu captura y te cargamos el saldo. Si todavía no pagas, genera un monto nuevo.</p>';
+        '<p class="hint"><b>¿Ya pagaste?</b> (o pagaste desde Plin u otro banco) No te preocupes: escríbenos por WhatsApp con tu captura y te cargamos el saldo. Si todavía no pagas, genera un monto nuevo.</p>';
       btns = '<button class="btn btn-fuchsia" type="button" data-a="yaOtraVez">💜 Generar otro monto</button><button class="btn btn-yellow" type="button" data-a="yaWsp">💬 Ya pagué · WhatsApp</button>' + cerrar;
     }
     return { h: h, btns: btns };
@@ -3390,7 +3390,7 @@
     return '<div class="mk-pop" role="menu" aria-label="Recargar saldo">' +
       '<div class="mk-pop-h"><b>Recargar saldo</b><span>Tienes <b>S/ ' + fmtSol(c ? c.creditos : 0) + '</b></span></div>' +
       (primera ? '<p class="mk-pop-promo">🎁 Primera recarga: S/ 50 → <b>S/ 55</b> · S/ 100 → <b>S/ 110</b></p>' : '') +
-      (yapeAutoOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masYapeAuto"><span class="mk-op-i qr">💜</span><span><b>Yape · saldo automático</b><small>Desde S/ 10 · se suma solo · sin comisión</small></span></button>' : '') +
+      (yapeAutoOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masYapeAuto"><span class="mk-op-i qr">💜</span><span><b>Yape · saldo automático</b><small>Paga desde Yape · desde S/ 10 · se suma solo</small></span></button>' : '') +
       (linkCreditos ? '<button type="button" role="menuitem" class="mk-op" data-a="masWsp"><span class="mk-op-i wsp">💬</span><span><b>Por WhatsApp</b><small>Te atiende una persona · sin comisión</small></span></button>' : '') +
       (yapeOn() && !yapeAutoOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masQr"><span class="mk-op-i qr">💜</span><span><b>Yape con QR</b><small>Escanea, paga y manda tu captura · sin comisión</small></span></button>' : '') +
       (pagosOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="recargar"><span class="mk-op-i card">💳</span><span><b>Tarjeta, efectivo o billeteras</b><small>Pago en línea con Culqi · tu saldo sube solo</small></span></button>' : '') +
