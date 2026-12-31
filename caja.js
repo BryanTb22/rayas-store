@@ -188,6 +188,20 @@
     var hay = {}; l.forEach(function (i) { hay[i.id] = true; });
     ["comunes", "especiales"].forEach(function (k) { A.cfg[k] = A.cfg[k].filter(function (id) { return hay[id]; }); });
   }
+  // Contador "Llevas 7 de 10": se ve debajo de cada lista y junto a Guardar, y cambia en cada clic.
+  function cuentaTxt(s) {
+    var n = A.cfg[s].length, max = MAX_SEL[s], f = n > max ? "pasado" : n === max ? "lleno" : "";
+    var t = n > max ? "Tienes " + n + " " + s + " marcados: desmarca " + (n - max) + " (máximo " + max + ")."
+      : n === max ? "✓ Llegaste al máximo: " + n + " de " + max + " " + s + "."
+      : "Llevas " + n + " de " + max + " " + s + " · puedes marcar " + (max - n) + " más.";
+    return { t: t, f: f };
+  }
+  function cuentaHtml(s) { var c = cuentaTxt(s); return '<p class="cja-cuenta' + (c.f ? ' ' + c.f : '') + '" data-cja-cuenta="' + s + '" aria-live="polite">' + esc(c.t) + '</p>'; }
+  function cuentaPintar(s) {
+    var c = cuentaTxt(s), l = document.querySelectorAll('[data-cja-cuenta="' + s + '"]');
+    for (var i = 0; i < l.length; i++) { l[i].textContent = c.t; l[i].className = "cja-cuenta" + (c.f ? " " + c.f : ""); }
+    var h = document.getElementById("cja-n-" + s); if (h) h.textContent = A.cfg[s].length;
+  }
   function admCandidatos(espe) {
     var c = A.cfg, tope = Number(c.tope) || 0, sel = espe ? c.especiales : c.comunes;
     return app.items().filter(function (i) {
@@ -218,9 +232,9 @@
       '<p class="hint">Hoy se abrieron <b>' + A.hoy + '</b>. <span id="cja-costo">' + costoTxt() + '</span></p>' +
       campo("porDia", "Cajas por día", 'type="number" min="1" max="300" step="1"') + campo("probTxt", "Probabilidad de los especiales, en total (%)", 'type="text" inputmode="decimal"') + campo("tope", "Precio máximo de los comunes (S/)", 'type="number" min="0.1" max="2" step="0.1"') +
       campo("tiktokRa", "TikTok de Rayas (opcional, ej. @usuario)") + campo("tiktokLj", "TikTok de LitleJacob (opcional)") + '</div>' +
-      '<div class="grp"><h3>Comunes (<span id="cja-n-comunes">' + c.comunes.length + '</span>)</h3><p class="hint">Todos salen con la misma probabilidad. Máximo 60. El que se queda sin stock deja de salir solo.</p><div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="todos">Marcar todos</button><button type="button" class="btn btn-ghost btn-sm" data-cja="ninguno">Quitar todos</button></div>' + admLista(false) + '</div>' +
-      '<div class="grp"><h3>Especiales (<span id="cja-n-especiales">' + c.especiales.length + '</span>/10)</h3><p class="hint">Inmortales de S/ 3 a S/ 10. Máximo 10. Se reparten la probabilidad de arriba.</p>' + admLista(true) + '</div>' +
-      '<div class="grp"><div class="fbtns"><button type="button" class="btn btn-yellow" data-cja="guardar"' + (A.guardando ? ' disabled' : '') + '>' + (A.guardando ? 'Guardando…' : 'Guardar caja') + '</button></div>' + (A.msg ? '<p class="hint" role="' + (A.ok ? 'status' : 'alert') + '" style="color:var(--' + (A.ok ? 'ok' : 'danger') + ')">' + esc(A.msg) + '</p>' : '') + '</div>' +
+      '<div class="grp"><h3>Comunes (<span id="cja-n-comunes">' + c.comunes.length + '</span>)</h3><p class="hint">Todos salen con la misma probabilidad. Máximo 60. El que se queda sin stock deja de salir solo.</p><div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="todos">Marcar todos</button><button type="button" class="btn btn-ghost btn-sm" data-cja="ninguno">Quitar todos</button></div>' + admLista(false) + cuentaHtml("comunes") + '</div>' +
+      '<div class="grp"><h3>Especiales (<span id="cja-n-especiales">' + c.especiales.length + '</span>/10)</h3><p class="hint">Inmortales de S/ 3 a S/ 10. Máximo 10. Se reparten la probabilidad de arriba.</p>' + admLista(true) + cuentaHtml("especiales") + '</div>' +
+      '<div class="grp">' + cuentaHtml("especiales") + '<div class="fbtns"><button type="button" class="btn btn-yellow" data-cja="guardar"' + (A.guardando ? ' disabled' : '') + '>' + (A.guardando ? 'Guardando…' : 'Guardar caja') + '</button></div>' + (A.msg ? '<p class="hint" role="' + (A.ok ? 'status' : 'alert') + '" style="color:var(--' + (A.ok ? 'ok' : 'danger') + ')">' + esc(A.msg) + '</p>' : '') + '</div>' +
       '<div class="grp"><h3>Premios</h3><div class="subtabs" role="tablist"><button type="button" class="chip" role="tab" data-cja="ver" data-v="pendiente" aria-selected="' + (A.ver === "pendiente") + '">Por entregar (' + pend.length + ')</button><button type="button" class="chip" role="tab" data-cja="ver" data-v="todos" aria-selected="' + (A.ver !== "pendiente") + '">Todos (' + A.cajas.length + ')</button></div>' +
       '<div class="bn-cjs">' + (l.map(admCaja).join("") || '<p class="hint">' + (A.ver === "pendiente" ? 'No hay premios por entregar.' : 'Todavía nadie abrió una caja.') + '</p>') + '</div><div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-cja="recargar">↻ Actualizar</button></div></div>';
   }
@@ -262,7 +276,7 @@
       A.cfg[s] = A.cfg[s].filter(function (x) { return x !== t.value; });
       if (t.checked && A.cfg[s].length >= MAX_SEL[s]) { t.checked = false; A.ok = false; A.msg = "Máximo " + MAX_SEL[s] + " " + s + ". Desmarca otro primero."; app.render(); return; }
       if (t.checked) A.cfg[s].push(t.value);
-      document.getElementById("cja-n-" + s).textContent = A.cfg[s].length;
+      cuentaPintar(s);
     }
     var c = document.getElementById("cja-costo"); if (c) c.innerHTML = costoTxt();
   });
