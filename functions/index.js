@@ -974,6 +974,10 @@ Object.assign(exports, require("./steamlogin").crear({ admin, db, onRequest, REG
 /* ---------- Libro de Reclamaciones (hoja virtual): ver functions/reclamos.js ---------- */
 Object.assign(exports, require("./reclamos").crear({ admin, db, onRequest, REGION, ORIGENES, RESEND_KEY, ADMIN_UID }));
 
+/* ---------- Recarga automática con Yape (lee el correo del BCP): recargaYape + pagoYape, ver recargaYape.js ---------- */
+const YAPE_KEY = defineSecret("YAPE_GMAIL_CLAVE");   // clave que comparte con el script de Google del Gmail de la tienda
+Object.assign(exports, require("./recargaYape").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, TELEGRAM_KEY, YAPE_KEY }));
+
 /* ---------- Rifas: participar descontando créditos (todo se calcula aquí, nunca en el navegador) ---------- */
 function tiempoRifa(iso) { const t = iso ? new Date(iso).getTime() : 0; return isFinite(t) ? t : 0; }
 function faseRifa(p) {
