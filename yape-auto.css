@@ -1,0 +1,31 @@
+/* Recarga automática con Yape (ventanas yapeAuto / yapeAutoPagar / yapeAutoVencido en app.js). */
+.ya-packs { grid-template-columns: repeat(3, 1fr); }
+.ya-packs .pack { padding: 12px 6px; }
+@media (max-width: 380px) { .ya-packs { grid-template-columns: repeat(2, 1fr); } }
+.ya-err { color: var(--danger); }
+
+.ya-monto { display: grid; justify-items: center; gap: 6px; padding: 14px 12px; border-radius: 16px; text-align: center;
+  background: color-mix(in srgb, #742284 30%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #b46ad0 45%, transparent); }
+.ya-monto small { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.ya-monto b { font-size: 2.3rem; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ya-ojo { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: .88rem; line-height: 1.4;
+  background: color-mix(in srgb, var(--yellow) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow) 35%, transparent); }
+.ya-ojo b { color: var(--yellow); }
+
+.ya-qr { display: flex; justify-content: center; }
+.ya-qr img { width: min(240px, 70vw); height: auto; border-radius: 14px; display: block; }
+
+.ya-estado { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ok) 10%, transparent); font-size: .92rem; text-align: center; }
+.ya-reloj { font-variant-numeric: tabular-nums; color: var(--ok); }
+.ya-spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ok) 30%, transparent);
+  border-top-color: var(--ok); animation: ya-gira 0.9s linear infinite; }
+@keyframes ya-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ya-spin { animation: none; } }
+.ya-estado .ya-fin { display: none; }
+.ya-estado.fin { background: color-mix(in srgb, var(--yellow) 12%, transparent); }
+.ya-estado.fin .ya-esp { display: none; }
+.ya-estado.fin .ya-fin { display: inline; }
+.ya-estado.fin .ya-spin { border-top-color: var(--yellow); }
+
+.ya-adm { margin: 12px 0 4px; }

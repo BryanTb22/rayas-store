@@ -46,7 +46,8 @@
     } catch (e) { return false; }
   }
   function yapeOn() { var y = estado.yape; return !!(y && (y.qr || y.numero)); }
-  function recargaOn() { return pagosOn() || yapeOn(); }
+  function recargaOn() { return pagosOn() || yapeOn() || yapeAutoOn(); }
+  function yapeAutoOn() { return !TD.esLJ && !!(estado.yape && estado.yape.auto); }   // recarga automática con Yape (solo Rayas)
   function pagosOn() { return !!PAGOS.culqiPk && (!!(estado.pagos && estado.pagos.culqi) || /[?&]pagotest=1(&|$)/.test(location.search)); }
 
   function leerSesion() { try { return JSON.parse(localStorage.getItem(SES_KEY) || "null"); } catch (e) { return null; } }
@@ -293,7 +294,7 @@
   ];
   function limpiarYape(yp) {
     yp = yp && typeof yp === "object" ? yp : {};
-    return { qr: /^fs:img-[\w\-]+$/.test(String(yp.qr || "")) ? yp.qr : "", numero: String(yp.numero || "").replace(/\D+/g, "").slice(0, 12), nombre: typeof yp.nombre === "string" ? yp.nombre.slice(0, 40) : "" };
+    return { qr: /^fs:img-[\w\-]+$/.test(String(yp.qr || "")) ? yp.qr : "", numero: String(yp.numero || "").replace(/\D+/g, "").slice(0, 12), nombre: typeof yp.nombre === "string" ? yp.nombre.slice(0, 40) : "", auto: yp.auto === true };
   }
   // Atajo de "Comprar items": un cuadro con foto y nombre que aplica filtros (búsqueda, tipo, héroe, rareza).
   function limpiarAtajo(a) {
@@ -506,7 +507,113 @@
       else { cuenta.modo = "registro"; cuenta.msg = "Para recargar primero crea una cuenta en la página."; cuenta.msgTipo = "err"; }
       render(); return;
     }
+    // Con la recarga automática de Yape activa y sin Culqi, "Recargar saldo" abre directo la de Yape.
+    if (yapeAutoOn() && !pagosOn()) { modal = { tipo: "yapeAuto", sel: 0, otro: "" }; render(); return; }
     modal = { tipo: "recarga" }; render();
+  }
+
+  /* ================= Recarga automática con Yape =================
+     El cliente elige cuánto (S/ 10 a S/ 500), el servidor le da un monto único con céntimos (ej. S/ 50.13) que vale 10 min,
+     el cliente lo yapea al QR y, cuando llega el correo del BCP al Gmail de la tienda, su saldo se suma solo
+     (functions/recargaYape.js + herramientas/yape-gmail). La web solo pregunta cada 5 s si ya se acreditó. */
+  var YA = { url: "https://us-central1-" + FB.projectId + ".cloudfunctions.net/recargaYape", qr: "img/yape-qr.webp", min: 10, max: 500, montos: [10, 20, 50, 100, 200, 500] };
+  var yaReloj = null, yaPoll = null;
+  function llamarYape(datos) {
+    return token().then(function (tk) {
+      return fetch(YA.url, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk }, body: JSON.stringify(datos) });
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "No se pudo completar."); e.codigo = j.codigo || ""; throw e; } return j; }); });
+  }
+  function abrirYapeAuto() {
+    abrirRecarga();   // revisa la sesión (y si es admin)
+    if (modal && modal.tipo === "recarga") { modal = { tipo: "yapeAuto", sel: 0, otro: "" }; render(); }
+  }
+  // Valida el monto: menos de S/ 10 o más de S/ 500 → se ofrece WhatsApp (ahí te atiende una persona).
+  function yaElegir(v) {
+    if (!modal || modal.tipo !== "yapeAuto") return;
+    modal.wsp = false; modal.err = ""; modal.sel = 0;
+    if (!isFinite(v) || v <= 0) modal.err = "Escribe cuánto quieres recargar.";
+    else if (Math.floor(v) !== v) modal.err = "Escribe un monto entero, sin céntimos (los céntimos te los damos nosotros).";
+    else if (v < YA.min) { modal.err = "La recarga automática es desde S/ " + YA.min + ". Para recargar S/ " + v + " escríbenos por WhatsApp y te atiende una persona."; modal.wsp = v; }
+    else if (v > YA.max) { modal.err = "La recarga automática es hasta S/ " + YA.max + ". Para montos mayores escríbenos por WhatsApp."; modal.wsp = v; }
+    else modal.sel = v;
+    render();
+  }
+  function yaGenerar() {
+    if (!modal || modal.tipo !== "yapeAuto" || !modal.sel) return;
+    var soles = modal.sel;
+    modal = { tipo: "cargando" }; render();
+    llamarYape({ accion: "crear", soles: soles }).then(function (j) {
+      modal = { tipo: "yapeAutoPagar", id: j.id, monto: Number(j.monto), soles: soles, fin: Date.now() + (Number(j.expira) - Number(j.ahora)) };
+      render(); yaIniciar();
+    }).catch(function (e) {
+      if (e.codigo === "monto") { modal = { tipo: "yapeAuto", sel: 0, otro: String(soles), err: e.message, wsp: soles }; render(); return; }
+      modal = { tipo: "error", msg: (e && e.message) || "No se pudo generar tu monto." }; render();
+    });
+  }
+  function yaParar() { clearInterval(yaReloj); clearTimeout(yaPoll); yaReloj = yaPoll = null; }
+  function yaIniciar() { yaParar(); yaTick(); yaReloj = setInterval(yaTick, 1000); yaPoll = setTimeout(yaRevisar, 4000); }
+  // El reloj se actualiza sin volver a dibujar la ventana.
+  function yaTick() {
+    if (!modal || modal.tipo !== "yapeAutoPagar") { yaParar(); return; }
+    var s = Math.max(0, Math.round((modal.fin - Date.now()) / 1000));
+    var el = document.querySelector(".ya-reloj"), box = document.querySelector(".ya-estado");
+    if (el) el.textContent = Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+    if (box) box.classList.toggle("fin", s === 0);
+  }
+  function yaRevisar() {
+    if (!modal || modal.tipo !== "yapeAutoPagar") { yaParar(); return; }
+    var id = modal.id;
+    llamarYape({ accion: "estado", id: id }).then(function (j) {
+      if (!modal || modal.id !== id) return;
+      if (j.estado === "acreditado") {
+        yaParar();
+        if (cuenta.perfil && isFinite(Number(j.saldo))) cuenta.perfil.creditos = Number(j.saldo);
+        modal = { tipo: "recargaOk", creditos: fmtSol(j.monto) }; render(); return;
+      }
+      if (j.estado === "vencido") { yaParar(); modal = { tipo: "yapeAutoVencido", monto: modal.monto, soles: modal.soles }; render(); return; }
+      yaPoll = setTimeout(yaRevisar, 5000);
+    }).catch(function () { if (modal && modal.id === id) yaPoll = setTimeout(yaRevisar, 8000); });
+  }
+  // Abre WhatsApp con el monto ya escrito (mismo camino que "Pagar por WhatsApp").
+  function yaWhatsapp(n) {
+    montoWsp = Number(n) || 0; var hw = creditoHref();
+    if (hw === "#elegir") { modal = null; elegirMsg = null; elegirAbierto = true; render(); }
+    else { montoWsp = 0; if (hw) window.open(hw, "_blank", "noopener"); }
+  }
+  function yapeAutoHtml(m) {
+    var cerrar = '<button class="btn btn-ghost btn-sm" type="button" data-a="cerrarModal">Cerrar</button>', h = "", btns = "";
+    if (m.tipo === "yapeAuto") {
+      h = '<h3>Recargar con Yape 💜</h3><p class="hint">Tu saldo se suma <b>solo</b>, en menos de un minuto y <b>sin comisión</b>. Desde S/ ' + YA.min + ' hasta S/ ' + YA.max + '.</p>' +
+        '<p class="hint"><b>1.</b> Elige cuánto quieres recargar</p>' +
+        '<div class="packs ya-packs">' + YA.montos.map(function (s) {
+          return '<button class="btn btn-yellow pack' + (m.sel === s ? ' sel' : '') + '" type="button" data-a="yaMonto" data-s="' + s + '" aria-pressed="' + (m.sel === s) + '"><b>S/ ' + s + '</b></button>';
+        }).join("") + '</div>' +
+        '<div class="otro"><label for="ya-otro">Otro monto (S/ ' + YA.min + ' a S/ ' + YA.max + ')</label>' +
+        '<div class="otrorow"><input id="ya-otro" type="number" inputmode="numeric" min="1" max="' + YA.max + '" step="1" placeholder="Ej. 30" value="' + esc(m.otro || "") + '">' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-a="yaOtro">Usar</button></div></div>' +
+        (m.err ? '<p class="hint ya-err" role="alert">' + esc(m.err) + '</p>' : '') +
+        (m.sel ? '<p class="resumen recibes">Yapeas <b>S/ ' + m.sel + ' y unos céntimos</b> y recibes todo eso de saldo</p>' : '');
+      btns = (m.sel ? '<button class="btn btn-fuchsia" type="button" data-a="yaGenerar">💜 Continuar con S/ ' + m.sel + '</button>' : '') +
+        (m.wsp ? '<button class="btn btn-yellow" type="button" data-a="yaWsp">💬 Recargar por WhatsApp</button>' : '') +
+        '<p class="hint" style="font-size:.78rem;opacity:.85">¿Menos de S/ ' + YA.min + ' o prefieres que te atienda una persona? Recarga <button type="button" class="lnkbtn" data-a="yaWsp">por WhatsApp</button>. El saldo usado en una rifa no se devuelve.</p>' + cerrar;
+    } else if (m.tipo === "yapeAutoPagar") {
+      var cent = ("0" + Math.round(m.monto * 100) % 100).slice(-2), yp = estado.yape || {};
+      var quedan = Math.max(0, Math.round((m.fin - Date.now()) / 1000)), reloj = Math.floor(quedan / 60) + ":" + ("0" + (quedan % 60)).slice(-2);
+      h = '<h3>Yapea este monto exacto 💜</h3>' +
+        '<div class="ya-monto"><small>Monto a yapear</small><b>S/ ' + m.monto.toFixed(2) + '</b>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-a="yaCopiar">' + (m.copiado ? '✔ Copiado' : 'Copiar monto') + '</button></div>' +
+        '<p class="ya-ojo">⚠️ Escribe el monto <b>con los céntimos (.' + cent + ')</b>. Si yapeas otro monto, tu saldo no se suma solo.</p>' +
+        '<div class="yapeqr ya-qr"><img src="' + esc(YA.qr) + '" alt="QR de Yape' + (yp.nombre ? ' de ' + esc(yp.nombre) : '') + '" width="280" height="400"></div>' +
+        (yp.numero ? '<p class="hint" style="text-align:center">o yapea al <b>' + esc(yp.numero) + '</b></p>' : '') +
+        '<div class="ya-estado' + (quedan ? '' : ' fin') + '" role="status"><span class="ya-spin" aria-hidden="true"></span><span class="ya-esp">Esperando tu Yape… te quedan <b class="ya-reloj">' + reloj + '</b></span><span class="ya-fin">Se acabó el tiempo. Si ya yapeaste, espera un momento…</span></div>' +
+        '<p class="hint" style="font-size:.8rem"><b>1.</b> Abre Yape y escanea el QR. <b>2.</b> Escribe <b>S/ ' + m.monto.toFixed(2) + '</b> y paga. <b>3.</b> Listo: tu saldo se suma solo. Puedes cerrar esta ventana, se suma igual.</p>';
+      btns = '<a class="btn btn-ghost btn-sm" href="' + esc(YA.qr) + '" download="yape-rayas-store.webp">⬇ Descargar QR</a>' + cerrar;
+    } else if (m.tipo === "yapeAutoVencido") {
+      h = '<h3>Se acabó el tiempo ⏰</h3><p class="hint">No nos llegó un Yape de <b>S/ ' + Number(m.monto).toFixed(2) + '</b> en los ' + 10 + ' minutos.</p>' +
+        '<p class="hint"><b>¿Ya yapeaste?</b> No te preocupes: escríbenos por WhatsApp con tu captura y te cargamos el saldo. Si todavía no pagas, genera un monto nuevo.</p>';
+      btns = '<button class="btn btn-fuchsia" type="button" data-a="yaOtraVez">💜 Generar otro monto</button><button class="btn btn-yellow" type="button" data-a="yaWsp">💬 Ya pagué · WhatsApp</button>' + cerrar;
+    }
+    return { h: h, btns: btns };
   }
   function iniciarPago(soles) {
     soles = Number(soles);
@@ -588,7 +695,8 @@
     var t = m.tipo;
     if (t === "carrito" || t === "item" || t === "confirmar" || t === "sinSaldo") return 1;
     if (t === "recarga") return m.sel ? 2 : 1;
-    if (t === "yape" || t === "efectivoPend" || t === "cargando") return 2;
+    if (t === "yapeAuto") return 1;
+    if (t === "yape" || t === "efectivoPend" || t === "cargando" || t === "yapeAutoPagar" || t === "yapeAutoVencido") return 2;
     if (t === "itemOk" || t === "recargaOk" || t === "ok") return 3;
     return 0;
   }
@@ -625,6 +733,8 @@
         '<button class="btn btn-yellow" type="button" data-a="recargaWsp">💬 Pagar por WhatsApp · sin comisión</button>' : '') +
         (pagosOn() ? '<p class="hint" style="font-size:.78rem;opacity:.85">Tarjeta: pago seguro con Culqi desde S/ ' + PAGOS.min + ', tu saldo se suman solos. <b>Efectivo (PagoEfectivo), QR y billeteras: desde S/ ' + PAGOS.minYape + '</b>: te damos un código, pagas cuando quieras (hasta 24 h) y tu saldo se suman solos al confirmarse.</p>' : '') +
         '<p class="hint" style="font-size:.78rem;opacity:.85">¿Montos menores a S/ ' + PAGOS.minYape + ' con Yape, o prefieres pagar con una persona? Elige <b>Pagar por WhatsApp</b> y te atiende el encargado, que carga tu saldo él mismo. El saldo usado en una rifa no se devuelve.</p>' + cerrar;
+    } else if (m.tipo === "yapeAuto" || m.tipo === "yapeAutoPagar" || m.tipo === "yapeAutoVencido") {
+      var ya = yapeAutoHtml(m); h = ya.h; btns = ya.btns;
     } else if (m.tipo === "item") {
       var mi = modalItemHtml(m); h = mi.h; btns = mi.btns + cerrar;
     } else if (m.tipo === "carrito") {
@@ -3277,8 +3387,9 @@
     return '<div class="mk-pop" role="menu" aria-label="Recargar saldo">' +
       '<div class="mk-pop-h"><b>Recargar saldo</b><span>Tienes <b>S/ ' + fmtSol(c ? c.creditos : 0) + '</b></span></div>' +
       (primera ? '<p class="mk-pop-promo">🎁 Primera recarga: S/ 50 → <b>S/ 55</b> · S/ 100 → <b>S/ 110</b></p>' : '') +
+      (yapeAutoOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masYapeAuto"><span class="mk-op-i qr">💜</span><span><b>Yape · saldo automático</b><small>Desde S/ 10 · se suma solo · sin comisión</small></span></button>' : '') +
       (linkCreditos ? '<button type="button" role="menuitem" class="mk-op" data-a="masWsp"><span class="mk-op-i wsp">💬</span><span><b>Por WhatsApp</b><small>Te atiende una persona · sin comisión</small></span></button>' : '') +
-      (yapeOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masQr"><span class="mk-op-i qr">💜</span><span><b>Yape con QR</b><small>Escanea, paga y manda tu captura · sin comisión</small></span></button>' : '') +
+      (yapeOn() && !yapeAutoOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="masQr"><span class="mk-op-i qr">💜</span><span><b>Yape con QR</b><small>Escanea, paga y manda tu captura · sin comisión</small></span></button>' : '') +
       (pagosOn() ? '<button type="button" role="menuitem" class="mk-op" data-a="recargar"><span class="mk-op-i card">💳</span><span><b>Tarjeta, efectivo o billeteras</b><small>Pago en línea con Culqi · tu saldo sube solo</small></span></button>' : '') +
       '</div>';
   }
@@ -3738,6 +3849,7 @@
       }).filter(function (c) { return c.monto > 0; });
       if (vistaActual === "perfil") { render(); pfFiltrar(); }
     }).catch(function () { /* sin historial de compras */ });
+    if (!TD.esLJ) llamarYape({ accion: "mias" }).then(function (j) { cuenta.recargas = j.recargas || []; if (cuenta.recargas.length && vistaActual === "perfil") { render(); pfFiltrar(); } }).catch(function () { /* sin recargas */ });
     llamarVenta({ accion: "mias" }).then(function (j) { cuenta.ventas = j.ventas || []; if (cuenta.ventas.length && vistaActual === "perfil") { render(); pfFiltrar(); } }).catch(function () { /* sin ventas */ });
   }
   /* ================= Perfil: Información personal · Transacciones · Seguridad ================= */
@@ -3780,6 +3892,10 @@
         det: (v.items || []).map(function (i) { return { nombre: i.name, img: "", qty: i.qty, unit: i.price, sub: i.price * i.qty, unidad: "", estTxt: VEST[v.estado] || "", est: est }; }),
         tienda: v.tienda === "litlejacob" ? "LitleJacob Store" : (v.tienda === "rayas" ? "Rayas Store" : "") });
     });
+    (cuenta.recargas || []).forEach(function (r) {
+      filas.push({ key: "y_" + r.id, t: r.t, tipo: "recarga", titulo: "Recarga con Yape", code: "", est: "entregado", estTxt: "Acreditada", monto: Number(r.monto) || 0, mas: true,
+        det: [{ nombre: "Saldo de la tienda", img: "", qty: 1, unit: Number(r.monto) || 0, sub: Number(r.monto) || 0, unidad: "", estTxt: "Acreditada", est: "entregado" }], tienda: "" });
+    });
     (cuenta.compras || []).forEach(function (c) {
       var cdTxt = c.estado === "cooldown" ? "En cooldown · lo recibes el " + cdFechaCorta({ cooldownHasta: c.entregaDesde }) : "";
       filas.push({ key: "c_" + (c.code || c.t), t: c.t, tipo: c.sets ? "sets" : "compra", titulo: c.sets ? "Compra de sets" : c.oferta ? "Compra en oferta" : "Compra de items", code: c.code || "", est: PF_PUNTO[c.estado] || c.estado || "pagado", estTxt: cdTxt || PF_EST[c.estado] || c.estado || "Pagado", monto: c.monto,
@@ -3792,8 +3908,8 @@
   function pfTransHtml() {
     var filas = pfFilas(), ab = cuenta.abiertos || {};
     var tipoSel = cuenta.tTipo || "";
-    var cab = '<div class="pf-tools"><div class="pf-sec-h"><h2>Transacciones</h2><p>Tus compras de items, sets y tickets de rifas. Toca una fila para ver el detalle.</p></div><div class="pf-filtros">' +
-      '<select id="pf-tipo" aria-label="Tipo de transacción"><option value="">Todas</option><option value="compra"' + (tipoSel === "compra" ? " selected" : "") + '>Compras de items</option><option value="sets"' + (tipoSel === "sets" ? " selected" : "") + '>Compras de sets</option><option value="rifa"' + (tipoSel === "rifa" ? " selected" : "") + '>Rifas</option><option value="venta"' + (tipoSel === "venta" ? " selected" : "") + '>Ventas de skins</option></select>' +
+    var cab = '<div class="pf-tools"><div class="pf-sec-h"><h2>Transacciones</h2><p>Tus compras de items, sets, tickets de rifas y recargas. Toca una fila para ver el detalle.</p></div><div class="pf-filtros">' +
+      '<select id="pf-tipo" aria-label="Tipo de transacción"><option value="">Todas</option><option value="compra"' + (tipoSel === "compra" ? " selected" : "") + '>Compras de items</option><option value="sets"' + (tipoSel === "sets" ? " selected" : "") + '>Compras de sets</option><option value="rifa"' + (tipoSel === "rifa" ? " selected" : "") + '>Rifas</option><option value="venta"' + (tipoSel === "venta" ? " selected" : "") + '>Ventas de skins</option><option value="recarga"' + (tipoSel === "recarga" ? " selected" : "") + '>Recargas</option></select>' +
       '<input id="pf-buscar" type="search" placeholder="Buscar por ID o nombre del item" autocomplete="off" value="' + esc(cuenta.tBuscar || "") + '"></div></div>';
     if (!filas.length) return cab + '<div class="pf-vacio pf-vacio-t">Todavía no tienes transacciones. Tus compras de items y tus tickets de rifas aparecerán aquí.</div>';
     var tabla = '<div class="pf-tabla" role="table"><div class="pf-th" role="row"><span>Tipo / Fecha</span><span>ID</span><span>Estado</span><span>Sistema de pago</span><span>Importe</span><span class="r">Saldo</span></div>' +
@@ -3812,9 +3928,9 @@
           '<span class="c-tipo"><b>' + esc(f.titulo) + '<i class="pf-fl" aria-hidden="true">▾</i></b><small>' + (f.t ? esc(fechaHora(f.t)) : "—") + '</small></span>' +
           '<span class="c-id" data-l="ID">' + (esc(f.code) || "—") + '</span>' +
           '<span class="c-est" data-l="Estado"><i class="pf-dot est-' + esc(f.est) + '"></i>' + esc(f.estTxt) + '</span>' +
-          '<span class="c-pago" data-l="Sistema de pago">' + (f.tipo === "venta" ? 'Trade de Steam' : 'Saldo') + '</span>' +
+          '<span class="c-pago" data-l="Sistema de pago">' + (f.tipo === "venta" ? 'Trade de Steam' : f.tipo === "recarga" ? 'Yape' : 'Saldo') + '</span>' +
           '<span class="c-imp" data-l="Importe">' + pfMon(f.monto) + '</span>' +
-          (f.tipo === "venta" ? '<span class="c-sal r' + (f.mas ? ' pos' : '') + '" data-l="Saldo">' + (f.mas ? '+' + pfMon(f.monto) : '—') + '</span></button>' : '<span class="c-sal neg r" data-l="Saldo">−' + pfMon(f.monto) + '</span></button>') + det + '</div>';
+          (f.tipo === "venta" || f.tipo === "recarga" ? '<span class="c-sal r' + (f.mas ? ' pos' : '') + '" data-l="Saldo">' + (f.mas ? '+' + pfMon(f.monto) : '—') + '</span></button>' : '<span class="c-sal neg r" data-l="Saldo">−' + pfMon(f.monto) + '</span></button>') + det + '</div>';
       }).join("") + '<p class="pf-nada" hidden>Ninguna transacción coincide con tu búsqueda.</p></div>';
     return cab + tabla;
   }
@@ -4727,6 +4843,7 @@
       (y.qr ? '<button type="button" class="btn btn-ghost btn-sm" data-a="yapeQuitar">Quitar QR</button>' : '') + '</div>' +
       '<div class="field"><label for="yape-num">Número de Yape (opcional)</label><input id="yape-num" class="y-num" inputmode="tel" maxlength="12" value="' + esc(y.numero || "") + '"></div>' +
       '<div class="field"><label for="yape-nom">A nombre de (opcional)</label><input id="yape-nom" class="y-nom" maxlength="40" value="' + esc(y.nombre || "") + '"></div>' +
+      (TD.esLJ ? '' : '<div class="ya-adm">' + swCfg('y-auto', !!y.auto, '⚡ Recarga automática con Yape', 'El cliente elige cuánto, yapea un monto con céntimos (ej. S/ 50.13) al QR de la recarga automática y su saldo se suma solo cuando te llega el correo del BCP. Desde S/ 10 hasta S/ 500, 10 minutos para pagar. Necesita el script de Google en tu Gmail (ver herramientas/yape-gmail).', 'ACTIVA: el saldo se suma solo', 'APAGADA: no sale en la web') + '</div>') +
       '<p class="hint">Recuerda pulsar <b>Publicar</b> para que los clientes lo vean.</p></div>';
   }
   function swCfg(cls, on, titulo, desc, si, no) {
@@ -5008,6 +5125,13 @@
       case "carAbrir": cargarItems(); modal = { tipo: "carrito" }; render(); break;
       case "mkMas": { var sw = t.closest(".mk-saldo"), abre = !sw.classList.contains("open"); cerrarMas(); cerrarMenuUsuario(); if (abre) { sw.classList.add("open"); t.setAttribute("aria-expanded", "true"); } break; }
       case "masWsp": { cerrarMas(); montoWsp = 0; var hm = creditoHref(); if (hm === "#elegir") { elegirMsg = null; elegirAbierto = true; render(); } else if (hm) window.open(hm, "_blank", "noopener"); break; }
+      case "masYapeAuto": cerrarMas(); abrirYapeAuto(); break;
+      case "yaMonto": yaElegir(Number(t.getAttribute("data-s"))); break;
+      case "yaOtro": { var yo = document.getElementById("ya-otro"); if (modal && modal.tipo === "yapeAuto") { modal.otro = yo ? yo.value : ""; yaElegir(yo && yo.value !== "" ? Number(yo.value) : NaN); } break; }
+      case "yaGenerar": yaGenerar(); break;
+      case "yaOtraVez": { var ys = modal && modal.soles; modal = { tipo: "yapeAuto", sel: ys || 0, otro: "" }; render(); break; }
+      case "yaWsp": { var yw = modal && (modal.wsp || modal.sel || modal.soles) || 0; yaWhatsapp(yw); break; }
+      case "yaCopiar": if (modal && modal.tipo === "yapeAutoPagar") { var ym = modal.monto.toFixed(2); try { navigator.clipboard.writeText(ym); } catch (e) { /* sin portapapeles */ } modal.copiado = true; render(); } break;
       case "masQr": cerrarMas(); modal = { tipo: "yape", sel: 0 }; render(); hidratarImgs(); break;
       case "mmMes": admin.mmMes = t.getAttribute("data-m"); admin.mmBorrar = null; render(); break;
       case "mmSortear": abrirRuletaMes(t.getAttribute("data-m")); break;
@@ -5353,6 +5477,7 @@
     if (tc.classList && tc.classList.contains("c-ofertas")) { estado.secciones = { items: !!estado.secciones.items, rifas: estado.secciones.rifas !== false, ofertas: tc.checked }; marcarSucio(); render(); return; }
     if (tc.classList && tc.classList.contains("c-items")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false, ofertas: !!estado.secciones.ofertas }; marcarSucio(); render(); return; }
     if (tc.classList && tc.classList.contains("c-items2")) { estado.secciones = { items: tc.checked, rifas: estado.secciones.rifas !== false, ofertas: !!estado.secciones.ofertas }; marcarSucio(); publicar(); return; }
+    if (tc.classList && tc.classList.contains("y-auto")) { estado.yape = estado.yape || {}; estado.yape.auto = tc.checked; marcarSucio(); render(); return; }
     if (tc.classList && tc.classList.contains("c-pagos")) { estado.pagos = { culqi: tc.checked }; marcarSucio(); render(); return; }
     if (tc.classList && tc.classList.contains("c-activo")) { estado.contactos[Number(tc.getAttribute("data-i"))].activo = tc.checked; marcarSucio(); render(); return; }
     if (tc.classList && (tc.classList.contains("c-nombre") || tc.classList.contains("c-num"))) { render(); return; }
