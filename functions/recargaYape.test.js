@@ -43,7 +43,7 @@ function armar({ auto = true } = {}) {
   const mod = require("./recargaYape").crear({
     admin, db, onRequest: (o, h) => h, REGION: "x", ORIGENES: [],
     uidDeLaPeticion: async (req) => req.uid || null, ADMIN_UID: "admin",
-    dentroDelLimite: async () => true,
+    dentroDelLimite: async () => true, ipDeLaPeticion: () => "1.2.3.4",
     TELEGRAM_KEY: { value: () => "t" }, YAPE_KEY: { value: () => "clave-secreta" },
   });
   return { db, mod };
@@ -75,7 +75,7 @@ test("recarga completa: crear, pagar a tiempo, no duplicar", async () => {
   const c2 = await llamar(mod.recargaYape, { uid: "u1", body: { accion: "crear", soles: 50 } });
   assert.strictEqual(c2.j.id, c.j.id);
 
-  // Clave incorrecta: rechazado.
+  // Clave incorrecta: rechazado (y a la 6.ª vez bloqueado aunque mande la buena).
   assert.strictEqual((await llamar(mod.pagoYape, { body: { correoId: "abc123", texto: correo(c.j.monto.toFixed(2), horaLima(Date.now())) }, clave: "otra" })).code, 401);
 
   const p = await llamar(mod.pagoYape, { body: { correoId: "msg0001", texto: correo(c.j.monto.toFixed(2), horaLima(Date.now())), fechaCorreo: Date.now() }, clave: "clave-secreta" });
@@ -132,4 +132,12 @@ test("dos clientes con el mismo monto reciben céntimos distintos", async () => 
   const a = await llamar(mod.recargaYape, { uid: "u1", body: { accion: "crear", soles: 20 } });
   const b = await llamar(mod.recargaYape, { uid: "u2", body: { accion: "crear", soles: 20 } });
   assert.notStrictEqual(a.j.monto, b.j.monto);
+});
+
+test("candado: 5 claves falsas bloquean la conexión 1 hora", async () => {
+  const avisos = []; telegram.avisar = async (t, m) => { avisos.push(m.texto); };
+  const { mod } = armar();
+  for (let k = 0; k < 5; k++) assert.strictEqual((await llamar(mod.pagoYape, { body: { correoId: "abc123", texto: "x" }, clave: "mala" + k })).code, 401);
+  assert.ok(avisos.some((a) => a.includes("clave falsa")));
+  assert.strictEqual((await llamar(mod.pagoYape, { body: { correoId: "abc123", texto: "x" }, clave: "clave-secreta" })).code, 429);
 });

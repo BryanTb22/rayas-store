@@ -976,7 +976,7 @@ Object.assign(exports, require("./reclamos").crear({ admin, db, onRequest, REGIO
 
 /* ---------- Recarga automática con Yape (lee el correo del BCP): recargaYape + pagoYape, ver recargaYape.js ---------- */
 const YAPE_KEY = defineSecret("YAPE_GMAIL_CLAVE");   // clave que comparte con el script de Google del Gmail de la tienda
-Object.assign(exports, require("./recargaYape").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, TELEGRAM_KEY, YAPE_KEY }));
+Object.assign(exports, require("./recargaYape").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, ipDeLaPeticion, TELEGRAM_KEY, YAPE_KEY }));
 
 /* ---------- Rifas: participar descontando créditos (todo se calcula aquí, nunca en el navegador) ---------- */
 function tiempoRifa(iso) { const t = iso ? new Date(iso).getTime() : 0; return isFinite(t) ? t : 0; }

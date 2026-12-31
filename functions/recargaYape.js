@@ -25,6 +25,7 @@ const telegram = require("./telegram");
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const sol = (n) => "S/ " + Number(n || 0).toFixed(2);
 const hora = (ms) => new Date(ms).toLocaleString("es-PE", { timeZone: "America/Lima", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const FALLOS_MAX = 5, FALLOS_VENTANA_MS = 60 * 60 * 1000;   // candado de pagoYape contra quien prueba claves
 const MOTIVOS = {
   sin_recarga: "nadie pidió una recarga por ese monto",
   tarde: "pagó después de los 10 minutos",
@@ -34,7 +35,7 @@ const MOTIVOS = {
   sin_hora: "no se pudo leer la hora del pago",
 };
 
-function crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, TELEGRAM_KEY, YAPE_KEY }) {
+function crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, ipDeLaPeticion, TELEGRAM_KEY, YAPE_KEY }) {
   const FV = admin.firestore.FieldValue;
 
   async function autoActivo() {
@@ -127,10 +128,26 @@ function crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_
   /* ---------- El script del Gmail: llega un Yape al BCP ---------- */
   const pagoYape = onRequest({ region: REGION, secrets: [TELEGRAM_KEY, YAPE_KEY], maxInstances: 3, timeoutSeconds: 30 }, async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "Método no permitido." });
+    // Candado: 5 claves equivocadas desde una misma conexión la bloquean 1 hora (aunque después mande la correcta).
+    const ip = ipDeLaPeticion(req);
+    const limRef = db.doc("rayas_limites/yapekey_" + crypto.createHash("sha256").update(String(ip)).digest("hex").slice(0, 32));
+    const lim = await limRef.get();
+    const ld = lim.exists ? lim.data() : null;
+    if (ld && Date.now() - ld.desde < FALLOS_VENTANA_MS && ld.n >= FALLOS_MAX) return res.status(429).json({ error: "Bloqueado por intentos fallidos." });
     const clave = String(req.get("X-Yape-Clave") || "");
     const real = String(YAPE_KEY.value() || "").trim();
     const a = Buffer.from(clave), c = Buffer.from(real);
-    if (!real || a.length !== c.length || !crypto.timingSafeEqual(a, c)) return res.status(401).json({ error: "Clave incorrecta." });
+    if (!real || a.length !== c.length || !crypto.timingSafeEqual(a, c)) {
+      const n = await db.runTransaction(async (tx) => {
+        const s = await tx.get(limRef);
+        let d = s.exists ? s.data() : null;
+        if (!d || Date.now() - d.desde > FALLOS_VENTANA_MS) d = { desde: Date.now(), n: 0 };
+        tx.set(limRef, { desde: d.desde, n: d.n + 1 });
+        return d.n + 1;
+      }).catch(() => 0);
+      if (n === FALLOS_MAX) await aviso(`🚨 <b>Recarga con Yape: intentos con clave falsa</b>\n${FALLOS_MAX} intentos con una clave equivocada desde la conexión ${esc(ip)}. Quedó bloqueada 1 hora.\nSi no fuiste tú (o tu script), alguien está probando claves: cambia YAPE_GMAIL_CLAVE por una más larga.`);
+      return res.status(401).json({ error: "Clave incorrecta." });
+    }
 
     const b = req.body || {};
     const correoId = String(b.correoId || "");
