@@ -6,7 +6,7 @@
  *   rayas_caja/config          lo que el admin elige en el panel (interruptor, tope por día, probabilidad, items)
  *   rayas_caja/dia_AAAA-MM-DD  cuántas cajas se abrieron ese día (hora de Perú)
  *   rayas_cajas/<steamId>      la caja de cada cuenta de Steam (una sola) y su entrega
- *   live/caja                  { activa } público: con eso la web sabe si muestra la sección
+ *   live/caja                  { activa, cofre } público: si la web muestra la sección y si los clientes ven el cofre antes de los premios
  * POST { accion }: info · verificar · abrir   |   solo admin: admin · guardar · entrega · nick
  */
 const crypto = require("crypto");
@@ -15,7 +15,7 @@ const inv = require("./inventario");
 
 const MARCA = "rayas.trade";
 const MAX_COMUNES = 60, MAX_ESPECIALES = 10, MAX_POR_DIA = 300, MAX_PROB = 0.2, MAX_PRECIO_ESP = 20, MAX_TOPE = 2;
-const CFG0 = { activa: false, porDia: 20, prob: 0.01, tope: 0.5, comunes: [], especiales: [], tiktokLj: "https://www.tiktok.com/@litlejacob", tiktokRa: "" };
+const CFG0 = { activa: false, cofre: false, porDia: 20, prob: 0.01, tope: 0.5, comunes: [], especiales: [], tiktokLj: "https://www.tiktok.com/@litlejacob", tiktokRa: "" };
 const CAJAS_POR_IP = 3;   // por conexión y por día (varias personas pueden compartir internet)
 
 /* ---------- lógica pura (se prueba en caja.test.js) ---------- */
@@ -57,7 +57,7 @@ function validarConfig(d) {
   if (!Number.isInteger(porDia) || porDia < 1 || porDia > MAX_POR_DIA) throw new Error("Las cajas por día deben ser entre 1 y " + MAX_POR_DIA + ".");
   if (!(prob >= 0 && prob <= MAX_PROB)) throw new Error("La probabilidad de los especiales debe ser entre 0 % y " + MAX_PROB * 100 + " %.");
   if (!(tope > 0 && tope <= MAX_TOPE)) throw new Error("El precio máximo de los comunes debe ser entre S/ 0.01 y S/ " + MAX_TOPE + ".");
-  const out = { activa: d.activa === true, porDia: porDia, prob: prob, tope: tope, comunes: ids(d.comunes, MAX_COMUNES, "comunes"), especiales: ids(d.especiales, MAX_ESPECIALES, "especiales"),
+  const out = { activa: d.activa === true, cofre: d.cofre === true, porDia: porDia, prob: prob, tope: tope, comunes: ids(d.comunes, MAX_COMUNES, "comunes"), especiales: ids(d.especiales, MAX_ESPECIALES, "especiales"),
     tiktokLj: urlTiktok(d.tiktokLj), tiktokRa: urlTiktok(d.tiktokRa) };
   if (out.especiales.some((x) => out.comunes.indexOf(x) >= 0)) throw new Error("Un item no puede ser común y especial a la vez.");
   if (out.activa && !out.comunes.length) throw new Error("Elige al menos un inmortal común antes de prender la caja.");
@@ -113,7 +113,7 @@ function crear(ctx) {
   async function publico() {
     if (memo && reloj() - memo.t < 60000) return memo.v;
     const cfg = cfgDe(await CFG.get()), p = cfg.activa ? await pozo(cfg, directo) : { com: [], esp: [] };
-    const v = { activa: cfg.activa, porDia: cfg.porDia, prob: p.esp.length ? cfg.prob : 0, comunes: p.com.map((x) => sinPrecio(itemJson(x.d))), especiales: p.esp.map((x) => sinPrecio(itemJson(x.d))), tiktok: { lj: cfg.tiktokLj, ra: cfg.tiktokRa } };
+    const v = { activa: cfg.activa, cofre: cfg.cofre === true, porDia: cfg.porDia, prob: p.esp.length ? cfg.prob : 0, comunes: p.com.map((x) => sinPrecio(itemJson(x.d))), especiales: p.esp.map((x) => sinPrecio(itemJson(x.d))), tiktok: { lj: cfg.tiktokLj, ra: cfg.tiktokRa } };
     memo = { t: reloj(), v: v };
     return v;
   }
@@ -188,7 +188,7 @@ function crear(ctx) {
           if (Number(it.precio) > max + 1e-9) throw msg(it.nombre + " cuesta más de S/ " + max.toFixed(2) + ".");
         });
         const lote = db.batch();
-        lote.set(CFG, Object.assign({ act: FV.serverTimestamp() }, cfg)); lote.set(db.doc("live/caja"), { activa: cfg.activa });
+        lote.set(CFG, Object.assign({ act: FV.serverTimestamp() }, cfg)); lote.set(db.doc("live/caja"), { activa: cfg.activa, cofre: cfg.cofre });
         await lote.commit(); memo = null;
         return res.json({ ok: true, config: cfg });
       }

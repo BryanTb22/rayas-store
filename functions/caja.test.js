@@ -60,6 +60,9 @@ test("sorteo: cerca del 1 % en 400 000 cajas y parejo entre items", () => {
 test("configuración: rechaza lo que no va", () => {
   const ok = { activa: true, porDia: 20, prob: 0.01, tope: 0.5, comunes: ["a"], especiales: ["z"], tiktokLj: "@litlejacob" };
   assert.equal(P.validarConfig(ok).tiktokLj, "https://www.tiktok.com/@litlejacob");
+  assert.equal(P.validarConfig(ok).cofre, false, "sin marcar, el cofre queda oculto a los clientes");
+  assert.equal(P.validarConfig(Object.assign({}, ok, { cofre: true })).cofre, true);
+  assert.equal(P.validarConfig(Object.assign({}, ok, { cofre: "si" })).cofre, false, "solo true lo prende");
   [{ porDia: 0 }, { porDia: 2.5 }, { prob: 0.5 }, { prob: "x" }, { tope: 5 }, { comunes: [] }, { especiales: ["a"] }, { comunes: ["a/b"] }, { tiktokRa: "javascript:alert(1)" }].forEach((o) => assert.throws(() => P.validarConfig(Object.assign({}, ok, o)), JSON.stringify(o)));
 });
 test("abrir: da el premio, baja 1 de stock y queda pendiente", async () => {
@@ -99,4 +102,7 @@ test("panel: no deja guardar un común caro y publica el interruptor", async () 
   const w = mundo(), c = { activa: true, porDia: 20, prob: 0.01, tope: 0.5, comunes: ["a"], especiales: ["z"] };
   assert.equal((await w.pide("jefe", { accion: "guardar", config: Object.assign({}, c, { comunes: ["z"], especiales: [] }) })).s, 400);
   assert.equal((await w.pide("jefe", { accion: "guardar", config: c })).s, 200); assert.equal(w.db.M.get("live/caja").activa, true);
+  assert.equal(w.db.M.get("live/caja").cofre, false); assert.equal((await w.pide("u1", { accion: "info" })).j.cofre, false);
+  assert.equal((await w.pide("jefe", { accion: "guardar", config: Object.assign({}, c, { cofre: true }) })).s, 200);
+  assert.equal(w.db.M.get("live/caja").cofre, true); assert.equal((await w.pide("u1", { accion: "info" })).j.cofre, true, "los clientes reciben el interruptor del cofre");
 });

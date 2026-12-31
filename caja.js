@@ -14,6 +14,7 @@
   var QUIETO = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var app = null, raiz = null, activa = DEMO, reloj = 0;
   var info = null, quien = null, pidiendo = false, errInfo = "", nuevos = false;
+  var cofre = { abierto: false, abriendo: false, revela: false };   // el cofre que hay que tocar para ver los premios
   var e = nuevo();
   var demo = { steam: false, nick: "Juancho", caja: null, especial: false };
 
@@ -64,8 +65,8 @@
   /* ---------- lo que ve el cliente ---------- */
   function conSteam() { return !!(info && info.cuenta && info.cuenta.steam); }
   function abrible() { return conSteam() && e.ok && info.quedan > 0 && info.comunes.length > 0; }
-  function carta(it, extra) {
-    return '<div class="cj-it' + (it.esp ? ' esp' : '') + '">' + app.imgTag(it.img, "", ' width="256" height="170"') + '<b title="' + esc(it.n) + '">' + esc(it.n) + '</b><small>' + esc(it.h) + '</small>' + (extra || '') + '</div>';
+  function carta(it, extra, attrs) {
+    return '<div class="cj-it' + (it.esp ? ' esp' : '') + '"' + (attrs || '') + '>' + app.imgTag(it.img, "", ' width="256" height="170"') + '<b title="' + esc(it.n) + '">' + esc(it.n) + '</b><small>' + esc(it.h) + '</small>' + (extra || '') + '</div>';
   }
   function paso(n, hecho, activo, titulo, cuerpo) {
     return '<li class="cj-paso' + (hecho ? ' ok' : activo ? ' on' : '') + '"><span class="cj-num" aria-hidden="true">' + (hecho ? '✓' : n) + '</span><div class="cj-cuerpo"><h3>' + titulo + (hecho ? '<span class="cj-sr"> (listo)</span>' : '') + '</h3>' + cuerpo + '</div></li>';
@@ -97,12 +98,75 @@
       '<div class="cj-abrir"><button type="button" class="btn btn-yellow" data-cj="abrir"' + (abrible() && !gira && !e.ocupado ? '' : ' disabled') + '>' + (gira || e.ocupado === "abrir" ? 'Abriendo…' : 'Abrir mi caja') + '</button><p class="cj-ayuda">' + ay + '</p>' +
       (!gira && info.quedan > 0 ? '<p class="cj-quedan">Quedan ' + info.quedan + ' de ' + info.porDia + ' cajas hoy</p>' : '') + '</div>';
   }
+  // El cofre lo ven los clientes cuando el admin lo prende; el admin lo ve siempre, para probarlo antes.
+  function usaCofre() { return DEMO || !!info.cofre || !!(app && app.admin()); }
+  function cofreSvg() {
+    return '<svg class="cj-cofre-svg" viewBox="0 0 300 270" aria-hidden="true" focusable="false"><defs>' +
+      '<linearGradient id="cjfOro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#f0b43c"/><stop offset="1" stop-color="#8f560f"/></linearGradient>' +
+      '<linearGradient id="cjfMadera" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3119"/><stop offset="1" stop-color="#2a0f08"/></linearGradient>' +
+      '<linearGradient id="cjfTapa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d3a1e"/><stop offset="1" stop-color="#3a160b"/></linearGradient>' +
+      '<linearGradient id="cjfAcero" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5670"/><stop offset="1" stop-color="#161b28"/></linearGradient>' +
+      '<radialGradient id="cjfLuz" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3c4"/><stop offset=".35" stop-color="#ff9a2e" stop-opacity=".9"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="cjfRuna" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#3a0d06"/><stop offset="1" stop-color="#120405"/></radialGradient>' +
+      '<filter id="cjfBrillo" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '</defs>' +
+      '<ellipse class="cj-cofre-sombra" cx="150" cy="252" rx="112" ry="12"/>' +
+      // luz que sale de adentro (se ve al abrir)
+      '<ellipse class="cj-cofre-luz" cx="150" cy="128" rx="120" ry="70" fill="url(#cjfLuz)"/>' +
+      // cuerpo
+      '<g class="cj-cofre-cuerpo">' +
+      '<path d="M44 128 H256 L247 236 Q246 244 238 244 H62 Q54 244 53 236 Z" fill="url(#cjfMadera)" stroke="#1a0904" stroke-width="3"/>' +
+      '<path d="M70 140 V236 M100 140 V238 M130 140 V238 M170 140 V238 M200 140 V238 M230 140 V236" stroke="#24100a" stroke-width="2" opacity=".55"/>' +
+      '<path d="M47 160 H253 L252 174 H48 Z" fill="url(#cjfAcero)" stroke="#0c0f18" stroke-width="2"/>' +
+      '<path d="M51 208 H249 L248 222 H52 Z" fill="url(#cjfAcero)" stroke="#0c0f18" stroke-width="2"/>' +
+      '<path d="M47 160 H253 M51 222 H249" stroke="url(#cjfOro)" stroke-width="2.5"/>' +
+      // esquineras doradas con púas
+      '<path d="M44 128 H76 L70 150 H50 Z M256 128 H224 L230 150 H250 Z" fill="url(#cjfOro)" stroke="#5a3307" stroke-width="2"/>' +
+      '<path d="M53 244 L51 214 L74 244 Z M247 244 L249 214 L226 244 Z" fill="url(#cjfOro)" stroke="#5a3307" stroke-width="2"/>' +
+      '<path d="M46 244 l-8 10 h14 Z M254 244 l8 10 h-14 Z" fill="#c98a24" stroke="#5a3307" stroke-width="1.5"/>' +
+      '<g fill="#ffe2a0" stroke="#6b3d08" stroke-width="1"><circle cx="62" cy="167" r="3"/><circle cx="238" cy="167" r="3"/><circle cx="64" cy="215" r="3"/><circle cx="236" cy="215" r="3"/><circle cx="105" cy="167" r="2.5"/><circle cx="195" cy="167" r="2.5"/><circle cx="105" cy="215" r="2.5"/><circle cx="195" cy="215" r="2.5"/></g>' +
+      // medallón con las garras del tigre (rayas)
+      '<path d="M150 136 L184 150 L178 196 L150 214 L122 196 L116 150 Z" fill="url(#cjfOro)" stroke="#5a3307" stroke-width="2.5"/>' +
+      '<path d="M150 146 L175 156 L171 191 L150 204 L129 191 L125 156 Z" fill="url(#cjfRuna)"/>' +
+      '<g class="cj-cofre-garras" filter="url(#cjfBrillo)" stroke="#ff8a1f" stroke-width="5" stroke-linecap="round" fill="none"><path d="M137 160 Q141 176 136 192"/><path d="M150 156 Q155 175 149 197"/><path d="M163 160 Q167 176 162 192"/></g>' +
+      '</g>' +
+      // tapa (se levanta al abrir)
+      '<g class="cj-cofre-tapa">' +
+      '<path d="M38 128 L42 96 Q150 30 258 96 L262 128 Z" fill="url(#cjfTapa)" stroke="#1a0904" stroke-width="3"/>' +
+      '<path d="M60 92 Q150 44 240 92" stroke="#2a0f08" stroke-width="2" fill="none" opacity=".6"/><path d="M50 110 Q150 62 250 110" stroke="#2a0f08" stroke-width="2" fill="none" opacity=".5"/>' +
+      '<path d="M84 74 L94 70 L100 126 L86 126 Z M216 74 L206 70 L200 126 L214 126 Z" fill="url(#cjfAcero)" stroke="#0c0f18" stroke-width="2"/>' +
+      '<path d="M136 52 Q150 49 164 52 L160 126 H140 Z" fill="url(#cjfOro)" stroke="#5a3307" stroke-width="2"/>' +
+      '<path d="M150 60 L156 74 L150 86 L144 74 Z" class="cj-cofre-gema" fill="#5fd4ff" stroke="#0a4a66" stroke-width="1.5" filter="url(#cjfBrillo)"/>' +
+      '<path d="M32 122 H268 Q271 122 271 126 V132 Q271 135 268 135 H32 Q29 135 29 132 V126 Q29 122 32 122 Z" fill="url(#cjfOro)" stroke="#5a3307" stroke-width="2"/>' +
+      '<path d="M42 96 L30 84 L46 90 Z M258 96 L270 84 L254 90 Z" fill="#e6a838" stroke="#5a3307" stroke-width="1.5"/>' +
+      '</g></svg>';
+  }
+  function cofreHtml() {
+    var prueba = !DEMO && !info.cofre;
+    return '<div class="cj-dentro cj-cofre-zona"><h3>Qué puede tocarte</h3><p>Siempre sale un inmortal. Abre el cofre para ver todos los premios y sus probabilidades.</p>' +
+      (prueba ? '<p class="cj-prueba">Modo prueba: solo tú ves el cofre. Los clientes ven la lista directo hasta que lo prendas en Panel admin → 📦 Caja gratis.</p>' : '') +
+      '<button type="button" class="cj-cofre' + (cofre.abriendo ? ' abre' : '') + '" data-cj="cofre" aria-label="Abrir el cofre y ver los premios">' +
+      '<span class="cj-cofre-rayos" aria-hidden="true"></span><span class="cj-chispas" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' + cofreSvg() + '</button>' +
+      '<p class="cj-cofre-txt" aria-hidden="true">' + (cofre.abriendo ? 'Abriendo…' : 'Toca el cofre') + '</p></div>';
+  }
   function dentroHtml() {
     if (!info.comunes.length) return '';
-    var E = info.especiales, pe = E.length ? info.prob : 0;
-    return '<div class="cj-dentro"><h3>Qué puede tocarte</h3><p>Siempre sale un inmortal. Estas son las probabilidades reales.</p>' +
-      (E.length ? '<div class="cj-grupo"><h4>Premios especiales <span>' + pct(pe) + ' en total</span></h4><div class="cj-lista">' + E.map(function (x) { return carta(x, '<em>' + pct(pe / E.length) + '</em>'); }).join("") + '</div></div>' : '') +
-      '<div class="cj-grupo"><h4>Inmortales <span>' + pct(1 - pe) + ' en total</span></h4><div class="cj-lista">' + info.comunes.map(function (x) { return carta(x); }).join("") + '</div></div></div>';
+    if (usaCofre() && !cofre.abierto) return cofreHtml();
+    var E = info.especiales, pe = E.length ? info.prob : 0, k = 0;
+    function st() { return cofre.revela ? ' style="--i:' + Math.min(k++, 40) + '"' : ''; }
+    return '<div class="cj-dentro' + (cofre.revela ? ' revela' : '') + '"><h3 tabindex="-1">Qué puede tocarte</h3><p>Siempre sale un inmortal. Estas son las probabilidades reales.</p>' +
+      (E.length ? '<div class="cj-grupo"><h4>Premios especiales <span>' + pct(pe) + ' en total</span></h4><div class="cj-lista">' + E.map(function (x) { return carta(x, '<em>' + pct(pe / E.length) + '</em>', st()); }).join("") + '</div></div>' : '') +
+      '<div class="cj-grupo"><h4>Inmortales <span>' + pct(1 - pe) + ' en total</span></h4><div class="cj-lista">' + info.comunes.map(function (x) { return carta(x, '', st()); }).join("") + '</div></div></div>';
+  }
+  function abrirCofre() {
+    if (cofre.abriendo || cofre.abierto) return;
+    cofre.abriendo = true;
+    var b = raiz.querySelector(".cj-cofre"), t = raiz.querySelector(".cj-cofre-txt");
+    if (b) b.classList.add("abre"); if (t) t.textContent = "Abriendo…";
+    setTimeout(function () {
+      cofre.abriendo = false; cofre.abierto = true; cofre.revela = true;
+      pintar(".cj-dentro h3"); cofre.revela = false;
+    }, QUIETO ? 80 : 1250);
   }
   function reglasHtml() {
     var t = info.tiktok || {}, l = [[t.ra, "TikTok de Rayas"], [t.lj, "TikTok de LitleJacob"]].filter(function (x) { return /^https:\/\/www\.tiktok\.com\/@/.test(x[0] || ""); });
@@ -168,10 +232,11 @@
     else if (a === "copiar") { e.copiado = true; try { navigator.clipboard.writeText(MARCA).catch(function () { }); } catch (x) { /* sin permiso */ } pintar("[data-cj=copiar]"); }
     else if (a === "nick") verificar();
     else if (a === "abrir") abrir();
+    else if (a === "cofre") abrirCofre();
     else if (a === "reintentar") { cargar(); pintar(); }
     else if (a === "dNick") { demo.nick = demo.nick === "Juancho" ? "Juancho " + MARCA : "Juancho"; pintar(); }
     else if (a === "dEsp") { demo.especial = !demo.especial; pintar(); }
-    else if (a === "dReset") { clearTimeout(reloj); demo = { steam: false, nick: "Juancho", caja: null, especial: false }; e = nuevo(); cargar(); }
+    else if (a === "dReset") { clearTimeout(reloj); demo = { steam: false, nick: "Juancho", caja: null, especial: false }; cofre = { abierto: false, abriendo: false, revela: false }; e = nuevo(); cargar(); }
   }
 
   /* ---------- pestaña del panel admin ---------- */
@@ -229,6 +294,7 @@
     app.cargarItems(); admLimpiar();
     var c = A.cfg, pend = A.cajas.filter(function (x) { return x.estado === "pendiente"; }), l = A.ver === "pendiente" ? pend : A.cajas;
     return '<div class="grp"><h3>Caja gratis</h3><label class="chk"><input type="checkbox" data-cja-f="activa"' + (c.activa ? ' checked' : '') + '> Mostrar la caja gratis a los clientes de Rayas</label>' +
+      '<label class="chk"><input type="checkbox" data-cja-f="cofre"' + (c.cofre ? ' checked' : '') + '> Mostrar el cofre de Dota 2 a los clientes (lo tocan para ver los premios)</label><p class="hint">Apagado: solo tú ves el cofre para probarlo; los clientes ven la lista de premios directo.</p>' +
       '<p class="hint">Hoy se abrieron <b>' + A.hoy + '</b>. <span id="cja-costo">' + costoTxt() + '</span></p>' +
       campo("porDia", "Cajas por día", 'type="number" min="1" max="300" step="1"') + campo("probTxt", "Probabilidad de los especiales, en total (%)", 'type="text" inputmode="decimal"') + campo("tope", "Precio máximo de los comunes (S/)", 'type="number" min="0.1" max="2" step="0.1"') +
       campo("tiktokRa", "TikTok de Rayas (opcional, ej. @usuario)") + campo("tiktokLj", "TikTok de LitleJacob (opcional)") + '</div>' +
@@ -252,7 +318,7 @@
     var c = A.cfg, p = Number(String(c.probTxt).replace(",", "."));
     if (c.especiales.length > MAX_SEL.especiales) { A.ok = false; A.msg = "Tienes " + c.especiales.length + " especiales marcados. Desmarca " + (c.especiales.length - MAX_SEL.especiales) + " (máximo 10)."; app.render(); return; }
     A.guardando = true; A.msg = ""; app.render();
-    pedir({ accion: "guardar", config: { activa: c.activa, porDia: Number(c.porDia), prob: String(c.probTxt).trim() === "" ? NaN : Math.round(p * 100) / 10000, tope: Number(c.tope), comunes: c.comunes, especiales: c.especiales, tiktokLj: c.tiktokLj, tiktokRa: c.tiktokRa } })
+    pedir({ accion: "guardar", config: { activa: c.activa, cofre: c.cofre === true, porDia: Number(c.porDia), prob: String(c.probTxt).trim() === "" ? NaN : Math.round(p * 100) / 10000, tope: Number(c.tope), comunes: c.comunes, especiales: c.especiales, tiktokLj: c.tiktokLj, tiktokRa: c.tiktokRa } })
       .then(function (j) { A.cfg = Object.assign(j.config, { probTxt: String(Math.round(j.config.prob * 10000) / 100) }); activa = j.config.activa; info = null; quien = null; A.ok = true; A.msg = j.config.activa ? "Guardado. La caja ya se ve en Rayas." : "Guardado. La caja está apagada."; })
       .catch(function (x) { A.ok = false; A.msg = app.errSimple(x && x.message); }).then(function () { A.guardando = false; app.render(); });
   }
