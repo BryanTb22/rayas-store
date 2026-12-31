@@ -1107,11 +1107,11 @@
       (estado.fotos[k] ? '<button type="button" class="imgbtn" data-a="fotoQuitar" data-k="' + k + '">↺ Original</button>' : '') + '</div>';
   }
   // Fotos cuadradas guardadas desde Steam (360×360): el item ocupa solo el centro y el resto es borde transparente.
-  // En las tarjetas y la ficha se acercan para que llenen el recuadro como las demás.
+  // En las tarjetas, la ficha y la caja gratis se acercan para que llenen el recuadro como las demás.
   document.addEventListener("load", function (ev) {
     var im = ev.target;
     if (!im || im.tagName !== "IMG" || !im.naturalWidth || im.naturalWidth !== im.naturalHeight) return;
-    if (im.closest && im.closest(".ithumb, .ipg-foto")) im.classList.add("cuad");
+    if (im.closest && im.closest(".ithumb, .ipg-foto, .cj-it, .cj-premio, .cja-it")) im.classList.add("cuad");
   }, true);
   function hidratarImgs() {
     var els = document.querySelectorAll("img[data-fs]:not([src])");
