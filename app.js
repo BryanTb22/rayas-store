@@ -373,6 +373,9 @@
   } catch (e) { /* estado por defecto */ }
   var estado = clone(publicado);
   var sucio = false;
+  // Versión (updateTime) de rayas/estado que tiene esta pestaña. Al publicar se exige que siga siendo la misma:
+  // así una pestaña vieja del panel no pisa lo que otra persona/pestaña publicó después (31-12-2026 se perdieron los atajos así).
+  var estadoVersion = "";
 
   var cuenta = { modo: null, perfil: null, msg: "", msgTipo: "", tab: "info", abiertos: {}, tTipo: "", tBuscar: "" };
   var admin = { puede: esAdmin(), usuarios: null, pedidos: null, uFiltro: "", uMsg: "", vivo: false, imgEdit: null, imgErr: "", subiendo: null, login: false, abierto: false, tab: "premios", editando: null, borrar: null, msg: "", msgTipo: "" };
@@ -4872,6 +4875,7 @@
       (sc === "rifas" || !window.ofertasWeb ? "" : swCfg("c-ofertas", ofertasOn(), "🔥 Ofertas", "Apartado de items en oferta (75 % o menos de Steam) con compra automática a su trade link.", "VISIBLE para los clientes", "OCULTA: solo tú la ves")) +
       (sc === "rifas" ? "" : swCfg("c-items", it, "🛒 Compra y venta de items", "Comprar items, Vender skins y Carrito.", "VISIBLE para los clientes", "OCULTA: solo tú la ves")) +
       (sc !== "inicio" ? "" : swCfg("c-pagos", cq, "💳 Culqi (tarjeta / Yape)", "Botón de pago en línea para recargar saldo.", "ACTIVO: pueden recargar con tarjeta o Yape", "APAGADO: solo piden saldo por WhatsApp")) +
+      (sc === "rifas" || TD.esLJ ? "" : swCfg("y-auto", !!(estado.yape && estado.yape.auto), "💜 Recarga automática con Yape (solo Rayas)", "El cliente yapea un monto con céntimos al QR y su saldo se suma solo al llegar el correo del BCP. Desde S/ 10 hasta S/ 500, 10 minutos para pagar.", "ACTIVA: sale en el + de recargar", "APAGADA: no sale en la web")) +
       (sc !== "inicio" ? "" : correosPruebaHtml()) +
       (sc === "inicio" ? "" : '<p class="hint">Las demás opciones (Culqi, Yape, contactos) están en el panel de <b>Inicio</b>.</p>') +
       '</div>';
@@ -4991,20 +4995,24 @@
     estado.premios.forEach(function (p) { if (p.estado !== "cerrada" && p.estado !== "oculta" && !p.inicio) p.inicio = new Date().toISOString(); });
     var copia = clone(estado);
     token().then(function (tk) {
-      return fetch(DOC_URL + "?updateMask.fieldPaths=json&updateMask.fieldPaths=actualizado", {
+      return fetch(DOC_URL + "?updateMask.fieldPaths=json&updateMask.fieldPaths=actualizado" + (estadoVersion ? "&currentDocument.updateTime=" + encodeURIComponent(estadoVersion) : ""), {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tk },
         body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(marcaAlPublicar(clone(copia))) }, actualizado: { timestampValue: new Date().toISOString() } } })
       });
     }).then(function (r) {
       if (r.status === 401 || r.status === 403) throw new Error("PERM");
+      if (r.status === 400 || r.status === 409 || r.status === 412) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(/FAILED_PRECONDITION|ABORTED/.test(JSON.stringify(j)) ? "VIEJA" : "HTTP " + r.status); });
       if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json().catch(function () { return {}; }).then(function (d) { if (d && d.updateTime) estadoVersion = d.updateTime; });
+    }).then(function () {
       publicado = copia; sucio = false;
       admin.msg = "Publicado. Ya lo ven todos los visitantes."; admin.msgTipo = "ok"; render();
     }).catch(function (e) {
       var m = e && e.message;
       if (m === "NO_SESSION") { admin.msg = "Tu sesión venció. Vuelve a entrar."; admin.puede = false; admin.abierto = false; cuenta.modo = "login"; }
       else if (m === "PERM") { admin.msg = "Esta cuenta no tiene permiso para guardar las rifas."; }
+      else if (m === "VIEJA") { admin.msg = "⚠️ NO se publicó: alguien (u otra pestaña) publicó cambios después de que abriste esta página. Si publicaras ahora borrarías esos cambios (atajos, textos, rifas…). Recarga la página (F5) y vuelve a hacer tu cambio."; }
       else { admin.msg = "No se pudo publicar (" + (m || "error") + "). Revisa tu internet e intenta de nuevo."; }
       admin.msgTipo = "err"; render();
     });
@@ -5751,7 +5759,7 @@
       var txt = d && d.fields && d.fields.json && d.fields.json.stringValue;
       if (!txt) return;
       publicado = normalizar(JSON.parse(txt));
-      if (!sucio) { estado = clone(publicado); render(); }
+      if (!sucio) { estado = clone(publicado); estadoVersion = d.updateTime || ""; render(); }
     }).catch(function () { /* se queda con los datos incluidos en la página */ });
   }
   /* ===== COMPRO (solo LitleJacob): compra de inventarios y cuentas, todo por WhatsApp al número de la tienda ===== */
