@@ -1671,12 +1671,28 @@
         '<span class="atj-mov">' + (k > 0 ? '<button type="button" data-a="atjMoverRapido" data-i="' + k + '" data-d="-1" aria-label="Mover ' + esc(a.nombre) + ' a la izquierda" title="Mover a la izquierda">◀</button>' : '') +
         (k < estado.atajos.length - 1 ? '<button type="button" data-a="atjMoverRapido" data-i="' + k + '" data-d="1" aria-label="Mover ' + esc(a.nombre) + ' a la derecha" title="Mover a la derecha">▶</button>' : '') + '</span>' : '') + '</div>';
   }
+  // Atajos que se perdieron el 31-12-2026 (una pestaña vieja del panel publicó la lista vacía). Recuperados de la sesión del 3-12
+  // (nombres, orden, colores y filtros) y de las fotos que siguen guardadas. Sale el botón "Restaurar" solo si la lista está vacía.
+  var ATJ_RECUPERADOS = [
+    { nombre: "HEROES", img: "fs:img-mx3r4ay87d0s", color: "#8847ff", accion: "heroes" },
+    { nombre: "CARMESIS", img: "fs:img-mx03jvbx1yfm", color: "#e5484d", q: "crimson" },
+    { nombre: "ARCANAS", img: "fs:img-mx0406dwcjs3", color: "#2bb8b0", rareza: "ARCANO" },
+    { nombre: "TERRORBLADES", img: "fs:img-mx011rpop0zf", color: "#8a1f2b", heroe: "Terrorblade" },
+    { nombre: "MENSAJEROS", img: "fs:img-mx0s89rz5ade", color: "#e4ae39", tipo: "Courier" },
+    { nombre: "INFUSADOS", img: "fs:img-mx6hd2y2krgp", color: "#8847ff", q: "infused" },
+    { nombre: "INUSUALES", img: "fs:img-mx6isusllffq", color: "#8650ac", q: "unusual" },
+    { nombre: "CLIMAS", img: "fs:img-mx77y49nkw3k", color: "#3d8bff", q: "weather" },
+    { nombre: "OTROS", img: "fs:img-mx77ytkdry1b", color: "#c9932f", tipo: "Otro", sin: "taunt, music" },
+    { nombre: "WARDS", img: "fs:img-mx77zjh4640j", color: "#e8891c", tipo: "Ward" },
+    { nombre: "VOCES Y MÚSICA", img: "fs:img-mx78012zcasm", color: "#c2185b", q: "pack", sin: "pack-ice, ardalan, cursor" }
+  ];
   function atajosHtml() {
     var l = estado.atajos || [];
     if (!l.length && !admin.puede) return '';
     // Si no caben todos, la fila se desliza: flechas a los lados, rueda del mouse y dedo en el celular.
     return '<div class="atj-cont"><button type="button" class="atj-flecha izq" data-a="atjDesliza" data-d="-1" aria-label="Ver atajos anteriores" tabindex="-1">‹</button>' +
       '<div class="atj-fila" aria-label="Atajos">' + l.map(atajoCuadro).join("") +
+      (admin.puede && !l.length ? '<div class="atj-w"><button type="button" class="atj atj-mas atj-rest" data-a="atjRestaurar"><span class="atj-f">♻</span><span class="atj-n">Restaurar los 11 atajos</span></button></div>' : '') +
       (admin.puede && l.length < 12 ? '<div class="atj-w"><button type="button" class="atj atj-mas" data-a="atjNuevo"><span class="atj-f">＋</span><span class="atj-n">Agregar atajo</span></button></div>' : '') + '</div>' +
       '<button type="button" class="atj-flecha der" data-a="atjDesliza" data-d="1" aria-label="Ver más atajos" tabindex="-1">›</button></div>' +
       (admin.puede && admin.atj ? atajoFormHtml() : '');
@@ -1763,6 +1779,7 @@
       if (L[i] && jj >= 0 && jj < L.length) { var tt = L[i]; L[i] = L[jj]; L[jj] = tt; if (admin.atj && admin.atj.i === i) admin.atj.i = jj; else if (admin.atj && admin.atj.i === jj) admin.atj.i = i; marcarSucio(); publicar(); return true; }
       render(); return true;
     }
+    if (a === "atjRestaurar") { if (!(estado.atajos || []).length) { estado.atajos = ATJ_RECUPERADOS.map(limpiarAtajo); admin.atj = null; marcarSucio(); publicar(); } return true; }
     if (a === "atjNuevo") admin.atj = { i: -1, F: limpiarAtajo({ color: ATJ_COLORES[estado.atajos.length % ATJ_COLORES.length] }), msg: "" };
     else if (a === "atjEditar") admin.atj = estado.atajos[i] ? { i: i, F: clone(estado.atajos[i]), msg: "" } : null;
     else if (a === "atjCancelar") admin.atj = null;
