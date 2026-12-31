@@ -9,9 +9,10 @@
   var ctx = cv.getContext("2d"), W = 0, H = 0, ps = [], vivo = true, reducir = false;
   try { reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* sin matchMedia */ }
   var LJ = !!(window.TIENDA && window.TIENDA.esLJ);   // LitleJacob: brasas rojas y chispas de acero
+  var AN = document.documentElement.classList.contains("an");   // Año Nuevo: las chispas fucsia pasan a ámbar dorado
   function nueva(abajo) {
     var f = Math.random() > .35;   // Rayas: amarillo dorado o fucsia · LitleJacob: rojo o acero
-    var h = LJ ? (f ? 354 + Math.random() * 8 : 220) : (f ? 44 + Math.random() * 8 : 328 + Math.random() * 14);
+    var h = LJ ? (f ? 354 + Math.random() * 8 : 220) : (f ? 44 + Math.random() * 8 : AN ? 30 + Math.random() * 8 : 328 + Math.random() * 14);
     return { x: Math.random() * W, y: abajo ? H + 10 : Math.random() * H, r: Math.random() * 2.1 + .6, vy: -(Math.random() * .42 + .1), vx: (Math.random() - .5) * .28,
       a: Math.random() * .6 + .2, t: Math.random() * 6.28, ts: Math.random() * .03 + .008, h: h, s: LJ && !f ? "8%" : "95%" };
   }
