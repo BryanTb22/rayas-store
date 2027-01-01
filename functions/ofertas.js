@@ -21,6 +21,7 @@ const PANEL = "https://catalogo.litlejacob.trade/api/ofertas-web";
 const URL_LISTA = PANEL;
 const URL_COMPRA = PANEL + "/comprar";
 const URL_ESTADO = PANEL + "/estado";
+const URL_REGALOS = PANEL + "/regalos";
 const MAX_EDAD_MS = 5 * 60 * 1000;   // la lista con la que se cobra tiene que ser de hace menos de 5 min
 const ESPERA_MAX_MS = 7 * 60 * 1000; // cuánto se le pregunta al panel antes de dejarlo en "revisar"
 const TRADE = /^https:\/\/steamcommunity\.com\/tradeoffer\/new\/\?partner=\d{1,10}&token=[\w-]{4,20}$/;
@@ -35,6 +36,18 @@ async function leerLista(pedir, ahora) {
   let j = null;
   try {
     const r = await (pedir || fetch)(URL_LISTA, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (r.ok) j = await r.json();
+  } catch (e) { /* abajo */ }
+  if (!j || !Array.isArray(j.items) || !(Math.abs((ahora || Date.now()) - Number(j.ts)) < MAX_EDAD_MS)) throw falla("LISTA_CAIDA");
+  if (!j.compra) throw falla("APAGADO");
+  return new Map(j.items.map((x) => [String(x.n), x]));
+}
+/* 🎡 La lista de la Ruleta de regalos (functions/ruleta.js): la misma, pero la del panel que llega hasta S/ 1 (pide la clave).
+ * Valentin (01/01/2027): "rompe el límite en este caso… que se puedan ver los items de menos de 10". La pública sigue desde S/ 10. */
+async function leerListaRegalos(clave, pedir, ahora) {
+  let j = null;
+  try {
+    const r = await (pedir || fetch)(URL_REGALOS, { cache: "no-store", headers: { "x-ofertas-clave": String(clave || "") }, signal: AbortSignal.timeout(15000) });
     if (r.ok) j = await r.json();
   } catch (e) { /* abajo */ }
   if (!j || !Array.isArray(j.items) || !(Math.abs((ahora || Date.now()) - Number(j.ts)) < MAX_EDAD_MS)) throw falla("LISTA_CAIDA");
@@ -111,4 +124,4 @@ function trasEnvio(estado) {
   return null;
 }
 
-module.exports = { leerLista, elegir, pedirCompra, pedirEstados, trasEnvio, textoCliente, tradeValido, URL_LISTA, URL_COMPRA, URL_ESTADO, MAX_EDAD_MS };
+module.exports = { leerLista, leerListaRegalos, elegir, pedirCompra, pedirEstados, trasEnvio, textoCliente, tradeValido, URL_LISTA, URL_COMPRA, URL_ESTADO, MAX_EDAD_MS };
