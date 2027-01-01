@@ -51,33 +51,66 @@ function armar(ini, op) {
   return { db, pedir, llamadas, lista };
 }
 const TRADE = "https://steamcommunity.com/tradeoffer/new/?partner=123&token=abc";
-// un premio por participante con los montos sugeridos, cada uno con un item que cuesta 50 céntimos menos
-const premiosLlenos = (n) => P.repartir(n).map((v, k) => ({ valor: v, item: item("Item " + (k + 1), cent(v - 0.5)) }));
-const cent = (n) => Math.round(n * 100) / 100;
-const suma = (l) => cent(l.reduce((a, b) => a + b, 0));
+// La ruleta de ejemplo: premio mayor de S/ 50 + 3 de ~S/ 5, 3 de ~S/ 2,5 y 3 de ~S/ 1 con sus unidades
+function casillasDe(n) {
+  const resto = n - 1, a = Math.round(resto * 0.15), b = Math.round(resto * 0.3), c = resto - a - b;
+  const rep = (t, k) => Math.floor(t / 3) + (k < t % 3 ? 1 : 0);
+  return [{ item: item("Mayor", 50), cant: 1 }]
+    .concat([0, 1, 2].map((k) => ({ item: item("Cinco " + k, 5), cant: rep(a, k) })))
+    .concat([0, 1, 2].map((k) => ({ item: item("Dos " + k, 2.5), cant: rep(b, k) })))
+    .concat([0, 1, 2].map((k) => ({ item: item("Uno " + k, 1.2), cant: rep(c, k) })));
+}
 
-test("repartir: todos ganan, el primero un poco más, y nunca pasa de S/ 200", () => {
-  assert.deepStrictEqual(P.repartir(8), [35, 28, 26, 25, 23, 21, 20, 18]);
-  for (let n = 1; n <= 100; n++) {
-    const v = P.repartir(n);
-    assert.strictEqual(v.length, n);
-    assert.ok(suma(v) <= 200, n + " participantes suman " + suma(v));
-    assert.ok(v.every((x) => x >= 1 && x <= 60));
-    for (let k = 1; k < n; k++) assert.ok(v[k] <= v[k - 1], "van bajando");
-    if (n > 1) assert.ok(v[1] < v[0], "el que más recargó siempre gana más (" + n + ": " + v.slice(0, 2) + ")");
-  }
-  assert.deepStrictEqual(P.repartir(3), [60, 51, 45]);
-  assert.ok(suma(P.repartir(9)) >= 190, "se usa casi todo el presupuesto");
-  assert.deepStrictEqual(P.repartir(0), []);
+test("validarCasillas: 10 casillas, la 1.ª con 1 unidad, hasta S/ 200 en total", () => {
+  const l = P.validarCasillas(casillasDe(54));
+  assert.strictEqual(l.length, 10);
+  assert.deepStrictEqual(l.map((x) => x.id), ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10"]);
+  assert.strictEqual(l[0].cant, 1);
+  assert.strictEqual(P.unidadesCasillas(l), 54);
+  assert.ok(P.costoCasillas(l) <= 200, "cuesta " + P.costoCasillas(l));
+  assert.strictEqual(P.validarCasillas([{ item: item("Mayor", 50), cant: 7 }])[0].cant, 1, "el premio mayor siempre es 1");
+  assert.throws(() => P.validarCasillas([{ item: item("Mayor", 50) }, { item: item("Caro", 10), cant: 16 }]), /cuestan S\/ 210/);
+  assert.throws(() => P.validarCasillas(new Array(11).fill({ item: item("X", 1), cant: 1 })), /máximo 10/);
+  assert.throws(() => P.validarCasillas([{ item: item("Arcana", 150), cant: 1 }]), /más de S\/ 100/);
+  assert.strictEqual(P.validarCasillas([{ item: null, cant: 5 }])[0].cant, 0, "sin item no hay unidades");
 });
 
-test("validarPremios: del mayor al menor, S/ 1 a S/ 60 cada uno, suma hasta S/ 200", () => {
-  const p = P.validarPremios([{ valor: 20, item: null }, { valor: 35, item: item("Top", 34) }, { valor: 5, item: item("Chico", 4.2) }]);
-  assert.deepStrictEqual(p.map((x) => [x.id, x.valor]), [["p1", 35], ["p2", 20], ["p3", 5]]);
-  assert.throws(() => P.validarPremios([{ valor: 30, item: item("Caro", 31) }]), /S\/ 30 no puede/);
-  assert.throws(() => P.validarPremios([{ valor: 61 }]), /de S\/ 1 a S\/ 60/);
-  assert.throws(() => P.validarPremios([{ valor: 60 }, { valor: 60 }, { valor: 60 }, { valor: 30 }]), /suman S\/ 210/);
-  assert.deepStrictEqual(P.validarPremios([]), []);
+test("aportes: pagado con saldo + rifas sin bono + saldo que le queda (sin devueltos ni pedidos sin saldo)", () => {
+  const a = P.aportes(
+    [{ uid: "ana", paidWith: "creditos", creditos: 30, status: "enviado" }, { uid: "ana", paidWith: "creditos", creditos: 99, status: "devuelto" },
+      { uid: "beto", paidWith: "yape", creditos: 0, total: 80 }, { uid: "ana", paidWith: "creditos", creditos: 5, tienda: "litlejacob" }],
+    [{ uid: "ana", costo: 20, bono: 5 }, { uid: "caro", costo: 10 }],
+    [{ uid: "ana", nombre: "Ana", creditos: 2.5 }, { uid: "beto", nombre: "Beto", creditos: 0 }, { uid: "caro", nombre: "Caro", creditos: 0 }]);
+  assert.deepStrictEqual(a.map((x) => [x.uid, x.monto]), [["ana", 47.5], ["caro", 10]]);
+});
+
+test("sorteo: el que más aportó gana SIEMPRE el premio mayor y es el único", () => {
+  const part = Array.from({ length: 54 }, (_, k) => ({ uid: "u" + k, monto: k === 17 ? 900 : 3 + (k % 7) * 10 }));
+  const cas = P.validarCasillas(casillasDe(54));
+  for (const r of [0, 0.3, 0.99]) {
+    const t = P.sortear(part, cas, () => r);
+    assert.strictEqual(t.u17, "c1");
+    assert.strictEqual(Object.values(t).filter((x) => x === "c1").length, 1, "nadie más gana el mayor");
+    assert.strictEqual(Object.keys(t).length, 54, "todos ganan algo");
+    const porCasilla = {}; Object.values(t).forEach((c) => { porCasilla[c] = (porCasilla[c] || 0) + 1; });
+    cas.forEach((c) => assert.strictEqual(porCasilla[c.id] || 0, c.cant, "se reparten las unidades de " + c.id));
+  }
+});
+
+test("sorteo: la mayoría recibe los baratos y quien aportó más saca más seguido los de S/ 5", () => {
+  const part = [{ uid: "top", monto: 900 }, { uid: "mucho", monto: 200 }, { uid: "poco", monto: 5 }];
+  for (let i = 0; i < 50; i++) part.push({ uid: "x" + i, monto: 5 + (i % 5) });
+  const cas = P.validarCasillas(casillasDe(53));
+  let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  let cincoMucho = 0, cincoPoco = 0, baratos = 0, total = 0;
+  for (let k = 0; k < 500; k++) {
+    const t = P.sortear(part, cas, rnd);
+    if (/^c[234]$/.test(t.mucho)) cincoMucho++;
+    if (/^c[234]$/.test(t.poco)) cincoPoco++;
+    Object.values(t).forEach((c) => { total++; if (/^c(8|9|10)$/.test(c)) baratos++; });
+  }
+  assert.ok(cincoMucho > cincoPoco * 3, "el que aportó S/ 200 saca S/ 5 mucho más seguido (" + cincoMucho + " vs " + cincoPoco + ")");
+  assert.ok(baratos / total > 0.5, "más de la mitad recibe los de S/ 1");
 });
 
 test("participantes: sin repetidos y con monto", () => {
@@ -87,80 +120,63 @@ test("participantes: sin repetidos y con monto", () => {
   assert.throws(() => P.validarParticipantes([{ uid: "x/y", monto: 5 }]), /no válido/);
 });
 
-test("sorteo: el que más recargó gana SIEMPRE el premio mayor", () => {
-  const part = [{ uid: "a", monto: 20 }, { uid: "top", monto: 300 }, { uid: "c", monto: 50 }];
-  const pr = P.validarPremios(premiosLlenos(3));
-  for (const r of [0, 0.3, 0.99]) {
-    const t = P.sortear(part, pr, () => r);
-    assert.strictEqual(t.top, "p1");
-    assert.strictEqual(Object.keys(t).length, 3);
-    assert.strictEqual(new Set(Object.values(t)).size, 3, "cada uno gana un premio distinto");
-  }
-});
-
-test("sorteo: todos ganan y más recarga = más chance del segundo premio", () => {
-  const part = [{ uid: "top", monto: 1000 }, { uid: "mucho", monto: 90 }, { uid: "poco", monto: 10 }];
-  for (let i = 0; i < 5; i++) part.push({ uid: "x" + i, monto: 10 });
-  const pr = P.validarPremios(premiosLlenos(8));
-  let s = 12345; const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-  let grandeMucho = 0, grandePoco = 0;
-  for (let k = 0; k < 2000; k++) {
-    const t = P.sortear(part, pr, rnd);
-    if (t.mucho === "p2") grandeMucho++;
-    if (t.poco === "p2") grandePoco++;
-    assert.strictEqual(Object.keys(t).length, 8, "los 8 ganan");
-    assert.strictEqual(t.top, "p1");
-  }
-  assert.ok(grandeMucho > grandePoco * 3, "el que recargó S/ 90 saca el 2.º premio mucho más seguido (" + grandeMucho + " vs " + grandePoco + ")");
-});
-
-test("itemAEnviar: el suyo si sigue (hasta +15 %), si no hay que elegir otro de igual o menor valor", () => {
+test("itemAEnviar y opciones: el suyo si sigue (hasta +15 %); si no, otro de igual o menor valor, sin tokens", () => {
   const premio = { valor: 30, item: item("Arma", 29) };
   assert.strictEqual(P.itemAEnviar(new Map([["Arma", item("Arma", 33)]]), premio).item.p, 33);
   assert.ok(P.itemAEnviar(new Map([["Arma", item("Arma", 40)]]), premio).cambiar);
   assert.ok(P.itemAEnviar(new Map(), premio).cambiar);
-  const l = new Map([["Otro", item("Otro", 28)], ["Caro", item("Caro", 31)], ["Barato", item("Barato", 10)]]);
+  const l = new Map([["Otro", item("Otro", 28)], ["Caro", item("Caro", 31)], ["Barato", item("Barato", 10)], ["Frostivus Treasure Redemption Token", item("Frostivus Treasure Redemption Token", 29)]]);
   assert.strictEqual(P.itemAEnviar(l, premio, "Otro").item.n, "Otro");
   assert.ok(P.itemAEnviar(l, premio, "Caro").error);
-  assert.deepStrictEqual(P.opciones(l, 30).map((x) => x.n), ["Otro"], "sin los que valen más ni los de menos de la mitad");
+  assert.deepStrictEqual(P.opciones(l, 30).map((x) => x.n), ["Otro"], "sin los que valen más, los de menos de la mitad ni tokens");
 });
 
-test("flujo: guardar → sortear → el cliente ve su regalo → canjea → se compra sin cobrar saldo", async () => {
-  const lista = premiosLlenos(2).map((x) => x.item);
-  const { db, pedir, llamadas } = armar({ "rayas_users/ana": { nombre: "Ana", creditos: 7 }, "rayas_users/beto": { nombre: "Beto", creditos: 3, tradelink: "https://viejo" } }, { lista });
+test("flujo: guardar → sortear → el cliente ve la ruleta (con el premio mayor) → canjea sin cobrar saldo", async () => {
+  const lista = casillasDe(3).map((x) => x.item);
+  const { db, pedir, llamadas } = armar({ "rayas_users/ana": { nombre: "Ana", creditos: 7 }, "rayas_users/beto": { nombre: "Beto", creditos: 3, tradelink: "https://viejo" }, "rayas_users/caro": { nombre: "Caro" } }, { lista });
+  const part = [{ uid: "ana", nombre: "Ana", monto: 100 }, { uid: "beto", nombre: "Beto", monto: 20 }, { uid: "caro", nombre: "Caro", monto: 5 }];
   let r = await pedir("ana", { accion: "guardar" });
   assert.strictEqual(r.st, 403, "solo el admin");
-  r = await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [{ uid: "ana", nombre: "Ana", monto: 100 }, { uid: "beto", nombre: "Beto", monto: 20 }], premios: premiosLlenos(2) });
+  r = await pedir("ADMIN", { accion: "guardar", activa: true, participantes: part, casillas: casillasDe(3) });
   assert.strictEqual(r.st, 200, JSON.stringify(r.j));
   assert.strictEqual((await pedir("ana", { accion: "info" })).j.activa, false, "sin sortear no se muestra");
   r = await pedir("ADMIN", { accion: "sortear" });
-  assert.strictEqual(r.j.sorteados, 2);
+  assert.strictEqual(r.j.sorteados, 3, JSON.stringify(r.j));
   assert.strictEqual((await pedir("ADMIN", { accion: "sortear" })).st, 409, "no se sortea dos veces");
   r = await pedir("ana", { accion: "info" });
-  assert.strictEqual(r.j.premio.id, "p1");
-  assert.strictEqual(r.j.premio.valor, 60);
-  assert.strictEqual(r.j.rueda.length, 2);
-  assert.strictEqual(r.j.premio.visto, false);
+  assert.strictEqual(r.j.premio.id, "c1");
+  assert.strictEqual(r.j.premio.valor, 50);
+  r = await pedir("caro", { accion: "info" });
+  assert.notStrictEqual(r.j.premio.id, "c1");
+  assert.ok(r.j.rueda.some((x) => x.id === "c1" && x.n === "Mayor"), "el premio mayor sale en la ruleta de todos");
+  assert.ok(r.j.rueda.every((x) => x.n), "solo casillas con item");
   await pedir("ana", { accion: "visto" });
   assert.strictEqual((await pedir("ana", { accion: "info" })).j.premio.visto, true);
   r = await pedir("ana", { accion: "canjear", tradelink: TRADE });
   assert.strictEqual(r.j.ok, true, JSON.stringify(r.j));
-  assert.deepStrictEqual(llamadas[0], { pedido: "R1", nombre: "Item 1", precio: 59.5, tradelink: TRADE, cliente: "Ana" });
+  assert.deepStrictEqual(llamadas[0], { pedido: "R1", nombre: "Mayor", precio: 50, tradelink: TRADE, cliente: "Ana" });
   const o = db.M.get("orders/R1");
   assert.strictEqual(o.total, 0); assert.strictEqual(o.regalo, true); assert.strictEqual(o.oferta, true); assert.strictEqual(o.status, "enviado");
   assert.strictEqual(db.M.get("rayas_users/ana").creditos, 7, "no toca el saldo");
   assert.strictEqual(db.M.get("rayas_users/ana").tradelink, TRADE, "guarda su trade link si no tenía");
-  assert.strictEqual(db.M.get("rayas_ruleta_premios/ana").estado, "enviado");
   assert.strictEqual((await pedir("ana", { accion: "canjear", tradelink: TRADE })).st, 409, "no se canjea dos veces");
   assert.strictEqual((await pedir("ADMIN", { accion: "reiniciar" })).st, 409, "ya no se puede reiniciar");
   r = await pedir("nadie", { accion: "info" });
   assert.strictEqual(r.j.tiene, false); assert.strictEqual(r.j.participa, false); assert.deepStrictEqual(r.j.rueda, []);
 });
 
+test("admin: sugiere a los que aportaron (pedidos con saldo, rifas y saldo)", async () => {
+  const { pedir } = armar({ "rayas_users/ana": { nombre: "Ana", creditos: 4 }, "rayas_users/beto": { nombre: "Beto", creditos: 0 },
+    "orders/X1": { uid: "ana", paidWith: "creditos", creditos: 16, status: "enviado" }, "rayas_part/p_beto": { uid: "beto", costo: 9 } }, { lista: [item("A", 1)] });
+  const r = await pedir("ADMIN", { accion: "admin" });
+  assert.deepStrictEqual(r.j.recargas.map((x) => [x.nombre, x.monto]), [["Ana", 20], ["Beto", 9]]);
+  assert.strictEqual(r.j.reglas.casillas, 10);
+});
+
 test("canje: si el item ya no está, ofrece otros de igual valor y manda el elegido", async () => {
   const lista = [item("Otro de 30", 29.5), item("Caro", 31)];
-  const ini = { "rayas_users/ana": { nombre: "Ana" }, "rayas_ruleta/config": { activa: true, sorteo: { n: 1 }, participantes: [], premios: [] },
-    "rayas_ruleta_premios/ana": { uid: "ana", nombre: "Ana", monto: 10, premio: { id: "p2", valor: 30, item: item("Vendido", 28) }, estado: "ganado", code: "" } };
+  const ini = { "rayas_users/ana": { nombre: "Ana" }, "rayas_ruleta/config": { activa: true, sorteo: { n: 1 }, participantes: [], casillas: [] },
+    "rayas_ruleta_premios/ana": { uid: "ana", nombre: "Ana", monto: 10, premio: { id: "c2", valor: 30, item: item("Vendido", 28) }, estado: "ganado", code: "" } };
   const { db, pedir, llamadas } = armar(ini, { lista });
   let r = await pedir("ana", { accion: "canjear", tradelink: TRADE });
   assert.strictEqual(r.j.cambiar, true);
@@ -173,8 +189,8 @@ test("canje: si el item ya no está, ofrece otros de igual valor y manda el eleg
 });
 
 test("canje: si el panel no pudo comprar, el regalo vuelve a 'ganado'; si no responde, queda en revisar", async () => {
-  const ini = () => ({ "rayas_users/ana": { nombre: "Ana" }, "rayas_ruleta/config": { activa: true, sorteo: { n: 1 }, participantes: [], premios: [] },
-    "rayas_ruleta_premios/ana": { uid: "ana", premio: { id: "p8", valor: 5, item: item("Chico", 4) }, estado: "ganado", code: "" } });
+  const ini = () => ({ "rayas_users/ana": { nombre: "Ana" }, "rayas_ruleta/config": { activa: true, sorteo: { n: 1 }, participantes: [], casillas: [] },
+    "rayas_ruleta_premios/ana": { uid: "ana", premio: { id: "c8", valor: 5, item: item("Chico", 4) }, estado: "ganado", code: "" } });
   let a = armar(ini(), { lista: [item("Chico", 4), item("Otro chico", 4.5)], respuesta: { estado: "devuelto", mensaje: "agotado", motivo: "agotado" } });
   let r = await a.pedir("ana", { accion: "canjear", tradelink: TRADE });
   assert.strictEqual(r.j.estado, "ganado"); assert.strictEqual(r.j.cambiar, true);
@@ -193,9 +209,9 @@ test("canje: si el panel no pudo comprar, el regalo vuelve a 'ganado'; si no res
 
 test("guardar después de sortear solo cambia el interruptor; reiniciar borra los premios si nadie canjeó", async () => {
   const { db, pedir } = armar({}, { lista: [] });
-  await pedir("ADMIN", { accion: "guardar", activa: false, participantes: [{ uid: "a", nombre: "A", monto: 5 }], premios: premiosLlenos(1) });
-  await pedir("ADMIN", { accion: "sortear" });
-  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [], premios: [] });
+  await pedir("ADMIN", { accion: "guardar", activa: false, participantes: [{ uid: "a", nombre: "A", monto: 5 }], casillas: casillasDe(1) });
+  assert.strictEqual((await pedir("ADMIN", { accion: "sortear" })).j.sorteados, 1);
+  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [], casillas: [] });
   const c = db.M.get("rayas_ruleta/config");
   assert.strictEqual(c.activa, true); assert.strictEqual(c.participantes.length, 1);
   assert.ok(db.M.has("rayas_ruleta_premios/a"));
@@ -205,13 +221,14 @@ test("guardar después de sortear solo cambia el interruptor; reiniciar borra lo
   assert.strictEqual(db.M.get("rayas_ruleta/config").sorteo, null);
 });
 
-test("sortear pide un premio por participante, todos con su item", async () => {
+test("sortear pide el premio mayor y tantas unidades como participantes", async () => {
   const { pedir } = armar({}, { lista: [] });
-  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [{ uid: "a", nombre: "A", monto: 5 }], premios: premiosLlenos(2) });
-  assert.match((await pedir("ADMIN", { accion: "sortear" })).j.error, /un premio por participante/);
-  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [{ uid: "a", nombre: "A", monto: 5 }], premios: [{ valor: 20, item: null }] });
-  assert.match((await pedir("ADMIN", { accion: "sortear" })).j.error, /item de todos/);
-  const g = await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [], premios: [{ valor: 60 }, { valor: 60 }, { valor: 60 }, { valor: 60 }] });
+  const dos = [{ uid: "a", nombre: "A", monto: 5 }, { uid: "b", nombre: "B", monto: 4 }];
+  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: dos, casillas: casillasDe(5) });
+  assert.match((await pedir("ADMIN", { accion: "sortear" })).j.error, /2 participantes y 5 unidades/);
+  await pedir("ADMIN", { accion: "guardar", activa: true, participantes: dos, casillas: [{ item: null }, { item: item("X", 1), cant: 2 }] });
+  assert.match((await pedir("ADMIN", { accion: "sortear" })).j.error, /premio mayor/);
+  const g = await pedir("ADMIN", { accion: "guardar", activa: true, participantes: [], casillas: [{ item: item("M", 60) }, { item: item("Y", 10), cant: 15 }] });
   assert.match(g.j.error, /tope es S\/ 200/);
 });
 
