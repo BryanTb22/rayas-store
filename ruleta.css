@@ -67,7 +67,7 @@ html.rl-abierta { overflow: hidden; }
 .rla-monto input { width: 96px; min-height: 38px; }
 .rla-sub { margin: 14px 0 0; font-size: 15px; }
 .rla-premios { display: grid; gap: 8px; margin: 10px 0; }
-.rla-pr { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.rla-pr { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .rla-pr > div { display: grid; gap: 4px; min-width: 0; }
 .rla-pr select { width: 100%; min-height: 38px; }
 .rla-pr small { color: var(--muted); overflow-wrap: anywhere; }
@@ -80,3 +80,4 @@ html.rl-abierta { overflow: hidden; }
 @keyframes rl-late { 50% { transform: scale(1.05); } }
 @media (max-width: 480px) { .rl-caja { padding: 24px 14px 16px; } .rl-flota { left: 12px; bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { .rl-fondo, .rl-gano.entra, .rl-flota { animation: none; } }
+.rla-otro { align-self: center; font-size: 18px !important; min-width: 44px; min-height: 44px; }

@@ -105,8 +105,10 @@ function sortear(participantes, premios, tirar) {
   return out;
 }
 // Otros items de la lista de 🔥 Ofertas para cambiar un premio que ya se vendió: que valgan lo mismo o menos (y no una miseria).
+// Tokens, tickets y paquetes no son items para usar en el juego: no se ofrecen como regalo (Valentin: "cambia ese" = un Treasure Redemption Token).
+const NO_REGALO = /\b(token|ticket|redemption|battle ?pass|pass|bundle)\b/i;
 function opciones(lista, valor, max) {
-  return Array.from(lista.values()).map(itemLimpio).filter((x) => x && x.p <= valor + 1e-9 && x.p >= valor * 0.5)
+  return Array.from(lista.values()).map(itemLimpio).filter((x) => x && x.p <= valor + 1e-9 && x.p >= valor * 0.5 && !NO_REGALO.test(x.n))
     .sort((a, b) => b.p - a.p || a.n.localeCompare(b.n)).slice(0, max || 12);
 }
 // Cuál se manda: el alterno que eligió el cliente (si sirve) o el de su premio (si sigue y no subió de más). null = hay que elegir otro.
