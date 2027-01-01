@@ -6,13 +6,13 @@
  * cliente entre a su página… que puedan compartir al grupo el regalo recibido". "Usa los items en ofertas que estén baratos en el panel".
  *
  * Decisiones del dueño (no volver a preguntar):
- *   - Las recargas por WhatsApp no quedan guardadas: el admin arma la lista de participantes y escribe cuánto recargó cada uno
- *     (el panel le sugiere las recargas que sí están guardadas: tarjeta y Yape automático). Cuentan TODAS las recargas.
- *   - (Cambiado el mismo 01/01: "son muy caros… en total quiero gastar 200so para todos los clientes que realizaron recargas")
- *     TODOS los que recargaron ganan un item y entre todos no pasan de S/ 200 (hay menos de 10 clientes). Un premio por participante:
- *     el que más recargó gana SEGURO el más grande (solo un poco más que los demás: repartir()); los demás premios, del más grande al
- *     más chico, se sortean con más chance para quien recargó más (ponderado por el monto, sin repetir ganador). El admin puede
- *     cambiar los montos a mano (de S/ 1 a S/ 60 cada uno, la suma hasta S/ 200).
+ *   - Las recargas por WhatsApp no quedan guardadas: participan los que usaron saldo; lo que aportó cada uno se calcula con
+ *     aportes() (pagado con saldo + gastado en rifas + saldo que le queda) y el admin lo puede corregir. Son ~54 clientes.
+ *   - (Versión final del 01/01: "la idea es que sea una ruleta de 10 items donde solo 1 pueda recibir el premio mayor, que sea el
+ *     cliente que más aportó, un item caro; lo demás que sean de 5 y otros hasta de 1 sol; no importa si se repite premio… la mayoría
+ *     debería recibir los premios baratos porque recargaron poco".) 10 casillas: la 1.ª = premio mayor, 1 unidad, SOLO para el que
+ *     más aportó, pero se ve en la ruleta de todos ("que igual la gente siga viendo que tienen la posibilidad"). Las otras 9, con sus
+ *     unidades (se repiten), se sortean de la más cara a la más barata con más chance para quien aportó más. Total ≤ S/ 200.
  *   - Cada premio es un item fijo de 🔥 Ofertas del panel LIS. La ruleta usa la lista APARTE del panel (/api/ofertas-web/regalos, con la
  *     clave) que llega hasta S/ 1 ("rompe el límite en este caso… que se puedan ver los items de menos de 10"); la pública sigue desde
  *     S/ 10. Si al canjear ya no está, el cliente elige otro de la lista que valga lo mismo o menos.
@@ -21,7 +21,7 @@
  * Canjear = la misma compra automática de 🔥 Ofertas (functions/ofertas.js → panel LIS, sesión del socio), pero sin cobrar saldo.
  * Si la oferta de Steam vence sin aceptarse, el regalo vuelve a "ganado" y se puede canjear otra vez (seguirOfertas en index.js).
  *
- *   rayas_ruleta/config            { activa, participantes: [{ uid, nombre, monto }], premios: [{ id, valor, item: { n, f, p } }], sorteo }
+ *   rayas_ruleta/config            { activa, participantes: [{ uid, nombre, monto }], casillas: [{ id: c1…c10, item: { n, f, p }, cant }], sorteo }
  *   rayas_ruleta_premios/<uid>     { uid, nombre, monto, premio: { id, valor, item }, estado, visto, code, item (el que se mandó), motivo }
  *       estado: ganado → canjeando → enviado → entregado  (revisar = lo ve el admin; ganado otra vez si no se pudo comprar o venció)
  *   orders/<code>                  el pedido de la entrega (regalo: true, oferta: true, total 0): lo sigue seguirOfertas
@@ -29,8 +29,9 @@
  */
 const crypto = require("crypto");
 
-const PRESUPUESTO = 200, MIN_PREMIO = 1, MAX_PREMIO = 60;   // S/ 200 entre todos
-const MAX_PARTICIPANTES = 100, MAX_MONTO = 100000;
+const PRESUPUESTO = 200;                 // S/ 200 entre todos
+const MAX_CASILLAS = 10, MAX_ITEM = 100, MAX_CANT = 300;   // la ruleta tiene 10 casillas (items); cada una con cuántas unidades se regalan
+const MAX_PARTICIPANTES = 300, MAX_MONTO = 100000;
 const MARGEN_MISMO = 1.15;   // el item que le tocó puede haber subido un poco desde el sorteo: hasta +15 % se le manda igual
 const ESTADOS_ADMIN = ["ganado", "entregado", "revisar"];
 
@@ -58,48 +59,44 @@ function itemLimpio(it) {
   if (!n || !(p > 0)) return null;
   return { n, p, f: /^https:\/\//i.test(f) ? f.slice(0, 400) : "" };
 }
-/* Montos sugeridos para n participantes: todos ganan, el primero (el que más recargó) un poco más y los demás bajando de a poco.
- * Pesos: 1,5 el primero y de 1,2 a 0,8 los demás; soles enteros (con céntimos si son muchos), entre S/ 1 y S/ 60; la suma nunca pasa de S/ 200. */
-function repartir(n) {
-  n = Math.max(0, Math.min(MAX_PARTICIPANTES, Math.floor(Number(n) || 0)));
-  if (!n) return [];
-  const w = Array.from({ length: n }, (_, k) => (k === 0 ? 1.5 : n === 2 ? 1 : 1.2 - 0.4 * (k - 1) / (n - 2)));
-  const suma = w.reduce((a, b) => a + b, 0), paso = PRESUPUESTO / n >= 5 ? 1 : 0.1;
-  const v = w.map((x) => Math.min(MAX_PREMIO, Math.max(MIN_PREMIO, cent(Math.floor(PRESUPUESTO * x / suma / paso + 1e-9) * paso))));
-  // con pocos participantes el tope de S/ 60 los empataría: los demás, como mucho el 85 % del primero (el top siempre gana más)
-  const techo = Math.max(MIN_PREMIO, cent(Math.floor(v[0] * 0.85 / paso + 1e-9) * paso));
-  return v.map((x, k) => (k ? Math.min(x, techo) : x));
-}
-// premios = uno por participante, del mayor al menor (el primero es el del que más recargó), cada uno con su item (o vacío mientras se elige).
-function validarPremios(l) {
+/* casillas = las 10 casillas de la ruleta. La 1.ª es el PREMIO MAYOR (1 sola unidad, un item caro): solo lo gana el que más aportó,
+ * pero sale en la ruleta de todos (Valentin: "cuando el cliente que recibe el mayor premio ya no se puede ganar nadie, pero que igual
+ * la gente siga viendo que tienen la posibilidad"). Las otras 9: items de S/ 5 para abajo, cada uno con cuántas unidades se regalan
+ * (se repiten: la mayoría recibe los baratos). Suma de precio × unidades ≤ S/ 200. */
+function validarCasillas(l) {
   const src = Array.isArray(l) ? l : [];
-  if (src.length > MAX_PARTICIPANTES) throw new Error("Máximo " + MAX_PARTICIPANTES + " premios.");
-  const out = src.map((x) => {
-    const valor = cent(x && x.valor), item = itemLimpio(x && x.item);
-    if (!(valor >= MIN_PREMIO && valor <= MAX_PREMIO)) throw new Error("Cada premio debe ser de S/ " + MIN_PREMIO + " a S/ " + MAX_PREMIO + ".");
-    if (item && item.p > valor + 1e-9) throw new Error("El premio de S/ " + valor + " no puede ser un item de S/ " + item.p.toFixed(2) + ".");
-    return { valor, item };
-  }).sort((a, b) => b.valor - a.valor);
-  const total = cent(out.reduce((a, x) => a + x.valor, 0));
-  if (total > PRESUPUESTO + 1e-9) throw new Error("Los premios suman S/ " + total + ": el tope es S/ " + PRESUPUESTO + ".");
-  return out.map((x, k) => ({ id: "p" + (k + 1), valor: x.valor, item: x.item }));
+  if (src.length > MAX_CASILLAS) throw new Error("La ruleta tiene como máximo " + MAX_CASILLAS + " casillas.");
+  const out = src.map((x, k) => {
+    const item = itemLimpio(x && x.item), cant = k === 0 ? (item ? 1 : 0) : Math.floor(Number(x && x.cant) || 0);
+    if (!(cant >= 0 && cant <= MAX_CANT)) throw new Error("Las unidades de cada casilla van de 0 a " + MAX_CANT + ".");
+    if (item && item.p > MAX_ITEM + 1e-9) throw new Error(item.n + " cuesta más de S/ " + MAX_ITEM + ".");
+    return { id: "c" + (k + 1), item, cant: item ? cant : 0 };
+  });
+  const total = costoCasillas(out);
+  if (total > PRESUPUESTO + 1e-9) throw new Error("Los regalos cuestan S/ " + total + ": el tope es S/ " + PRESUPUESTO + ". Baja unidades o elige items más baratos.");
+  return out;
 }
-/* Sorteo: el que más recargó se lleva el premio mayor; los demás premios (del más grande al más chico) se sortean entre los que
- * quedan, con chance proporcional a lo que recargó cada uno. tirar() = número al azar de 0 a 1. Devuelve { uid: idPremio }. */
-function sortear(participantes, premios, tirar) {
+const costoCasillas = (l) => cent(l.reduce((s, c) => s + (c.item ? c.item.p * c.cant : 0), 0));
+const unidadesCasillas = (l) => l.reduce((s, c) => s + (c.item ? c.cant : 0), 0);
+/* Sorteo: el que más aportó se lleva la casilla 1 (premio mayor). Las unidades de las demás casillas, de la más cara a la más barata,
+ * se sortean entre los que quedan con chance proporcional a lo que aportó cada uno (sin repetir ganador). Así los que recargaron más
+ * suelen llevarse las de S/ 5 y la mayoría las baratas. tirar() = número al azar de 0 a 1. Devuelve { uid: idCasilla }. */
+function sortear(participantes, casillas, tirar) {
   const quedan = participantes.slice(), out = {};
-  if (!quedan.length || !premios.length) return out;
+  if (!quedan.length || !casillas.length || !casillas[0].item) return out;
   let top = 0;
   quedan.forEach((x, k) => { if (x.monto > quedan[top].monto) top = k; });
-  out[quedan[top].uid] = premios[0].id;
+  out[quedan[top].uid] = casillas[0].id;
   quedan.splice(top, 1);
-  const resto = premios.slice(1).sort((a, b) => b.valor - a.valor);
-  for (const pr of resto) {
+  const unidades = [];
+  casillas.slice(1).forEach((c) => { if (c.item) for (let i = 0; i < c.cant; i++) unidades.push(c); });
+  unidades.sort((a, b) => b.item.p - a.item.p);
+  for (const c of unidades) {
     if (!quedan.length) break;
     const total = quedan.reduce((s, x) => s + x.monto, 0);
     let r = tirar() * total, k = 0;
     while (k < quedan.length - 1 && r >= quedan[k].monto) { r -= quedan[k].monto; k++; }
-    out[quedan[k].uid] = pr.id;
+    out[quedan[k].uid] = c.id;
     quedan.splice(k, 1);
   }
   return out;
@@ -107,6 +104,19 @@ function sortear(participantes, premios, tirar) {
 // Otros items de la lista de 🔥 Ofertas para cambiar un premio que ya se vendió: que valgan lo mismo o menos (y no una miseria).
 // Tokens, tickets y paquetes no son items para usar en el juego: no se ofrecen como regalo (Valentin: "cambia ese" = un Treasure Redemption Token).
 const NO_REGALO = /\b(token|ticket|redemption|battle ?pass|pass|bundle)\b/i;
+/* Cuánto aportó cada cliente (las recargas por WhatsApp no quedan guardadas, pero todo saldo se usa o sigue ahí):
+ * lo que pagó con saldo en pedidos (no devueltos) + lo que gastó de su saldo en rifas (sin el bono) + el saldo que le queda.
+ * Los pedidos pagados directo por Yape (sin recargar) no cuentan. Devuelve [{ uid, nombre, email, monto }] de mayor a menor. */
+const NO_CUENTA = new Set(["devuelto", "cancelado", "anulado", "rechazado", "expirado"]);
+function aportes(pedidos, rifas, usuarios) {
+  const m = {}, sumar = (uid, v) => { if (uid && v > 0) m[uid] = cent((m[uid] || 0) + v); };
+  (pedidos || []).forEach((o) => { if (o && o.paidWith === "creditos" && o.tienda !== "litlejacob" && !NO_CUENTA.has(String(o.status || ""))) sumar(o.uid, Number(o.creditos) || 0); });
+  (rifas || []).forEach((p) => sumar(p && p.uid, (Number(p && p.costo) || 0) - (Number(p && p.bono) || 0)));
+  const nom = {};
+  (usuarios || []).forEach((u) => { nom[u.uid] = u; sumar(u.uid, Number(u.creditos) || 0); });
+  return Object.keys(m).filter((uid) => nom[uid] && m[uid] > 0).map((uid) => ({ uid, nombre: String(nom[uid].nombre || nom[uid].email || "Cliente").slice(0, 60), email: String(nom[uid].email || "").slice(0, 80), monto: m[uid] }))
+    .sort((a, b) => b.monto - a.monto || a.nombre.localeCompare(b.nombre));
+}
 function opciones(lista, valor, max) {
   return Array.from(lista.values()).map(itemLimpio).filter((x) => x && x.p <= valor + 1e-9 && x.p >= valor * 0.5 && !NO_REGALO.test(x.n))
     .sort((a, b) => b.p - a.p || a.n.localeCompare(b.n)).slice(0, max || 12);
@@ -132,8 +142,9 @@ function crear(ctx) {
   const CFG = db.doc("rayas_ruleta/config"), PR = (uid) => db.doc("rayas_ruleta_premios/" + uid);
   const msg = (t, c) => Object.assign(new Error("MSG"), { msg: t, codigo: c || 400 });
   const iso = (t) => (t && t.toDate ? t.toDate().toISOString() : (t || null));
-  const cfgDe = (s) => Object.assign({ activa: false, participantes: [], premios: [], sorteo: null }, s.exists ? s.data() : {});
-  const rueda = (c) => (c.premios || []).map((x) => ({ id: x.id, v: x.valor, n: x.item ? x.item.n : "", f: x.item ? x.item.f : "" }));
+  const cfgDe = (s) => Object.assign({ activa: false, participantes: [], casillas: [], sorteo: null }, s.exists ? s.data() : {});
+  // la ruleta que ven TODOS: las 10 casillas, también la del premio mayor (aunque ya tenga dueño)
+  const rueda = (c) => (c.casillas || []).filter((x) => x.item).map((x) => ({ id: x.id, v: x.item.p, n: x.item.n, f: x.item.f }));
   const publico = (d) => ({ id: d.premio.id, valor: d.premio.valor, item: d.item || d.premio.item, estado: d.estado, visto: !!d.visto, motivo: d.motivo || "", code: d.code || "" });
 
   async function listaOfertas() {
@@ -187,25 +198,20 @@ function crear(ctx) {
   }
 
   async function datosAdmin() {
-    const [cs, pq, pagos, yapes, us] = await Promise.all([CFG.get(), db.collection("rayas_ruleta_premios").get(),
-      db.collection("rayas_pagos").where("estado", "==", "acreditado").get(), db.collection("rayas_yape_recargas").where("estado", "==", "acreditado").get(),
-      db.collection("rayas_users").get()]);
+    const [cs, pq, pedidos, rifas, us] = await Promise.all([CFG.get(), db.collection("rayas_ruleta_premios").get(),
+      db.collection("orders").where("paidWith", "==", "creditos").get(), db.collection("rayas_part").get(), db.collection("rayas_users").get()]);
     const nom = {};
     const usuarios = us.docs.map((d) => { const u = d.data(); nom[d.id] = u; return { uid: d.id, nombre: String(u.nombre || "").slice(0, 60), email: String(u.email || "").slice(0, 80), whatsapp: String(u.whatsapp || "").slice(0, 30) }; })
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
-    const rec = {};
-    const sumar = (uid, m) => { if (!uid || !(m > 0)) return; rec[uid] = rec[uid] || { uid, monto: 0, veces: 0 }; rec[uid].monto = cent(rec[uid].monto + m); rec[uid].veces++; };
-    pagos.docs.forEach((d) => { const p = d.data(); if (p.tienda !== "litlejacob") sumar(p.uid, Number(p.soles) || 0); });
-    yapes.docs.forEach((d) => sumar(d.data().uid, Number(d.data().monto) || 0));
-    const recargas = Object.values(rec).map((x) => Object.assign(x, { nombre: String((nom[x.uid] && nom[x.uid].nombre) || "Cliente").slice(0, 60), email: String((nom[x.uid] && nom[x.uid].email) || "") }))
-      .sort((a, b) => b.monto - a.monto);
+    const recargas = aportes(pedidos.docs.map((d) => d.data()), rifas.docs.map((d) => d.data()), us.docs.map((d) => Object.assign({ uid: d.id }, d.data())));
     const premios = pq.docs.map((d) => { const x = d.data(), u = nom[d.id] || {}; return { uid: d.id, nombre: x.nombre, monto: x.monto, premio: x.premio, item: x.item || null, estado: x.estado, visto: !!x.visto, motivo: x.motivo || "", code: x.code || "", whatsapp: String(u.whatsapp || ""), canjeado: iso(x.canjeadoEn) }; })
       .sort((a, b) => b.premio.valor - a.premio.valor || b.monto - a.monto);
     let ofertas = [], ofertasErr = "";
-    try { ofertas = Array.from((await listaOfertas()).values()).map(itemLimpio).filter(Boolean).sort((a, b) => a.p - b.p); }
+    try { ofertas = Array.from((await listaOfertas()).values()).map(itemLimpio).filter((x) => x && !NO_REGALO.test(x.n)).sort((a, b) => a.p - b.p); }
     catch (e) { ofertasErr = "El panel no mandó la lista de items (¿bot apagado? De 2:00 a 9:00 a. m. se apaga solo). Intenta en unos minutos."; }
     const c = cfgDe(cs);
-    return { ok: true, config: Object.assign({}, c, { sorteo: c.sorteo ? { ts: iso(c.sorteo.ts), n: c.sorteo.n } : null }), reglas: { presupuesto: PRESUPUESTO, min: MIN_PREMIO, max: MAX_PREMIO, maxParticipantes: MAX_PARTICIPANTES }, premios, recargas, usuarios, ofertas, ofertasErr };
+    return { ok: true, config: Object.assign({}, c, { sorteo: c.sorteo ? { ts: iso(c.sorteo.ts), n: c.sorteo.n } : null }),
+      reglas: { presupuesto: PRESUPUESTO, casillas: MAX_CASILLAS, maxItem: MAX_ITEM, maxParticipantes: MAX_PARTICIPANTES }, premios, recargas, usuarios, ofertas, ofertasErr };
   }
 
   async function atender(req, res) {
@@ -240,9 +246,9 @@ function crear(ctx) {
         await db.runTransaction(async (tx) => {
           const c = cfgDe(await tx.get(CFG));
           if (c.sorteo) { tx.set(CFG, { activa, act: FV.serverTimestamp() }, { merge: true }); return; }   // ya sorteada: solo el interruptor
-          let participantes, premios;
-          try { participantes = validarParticipantes(body.participantes); premios = validarPremios(body.premios); } catch (e) { throw msg(e.message); }
-          tx.set(CFG, { activa, participantes, premios, sorteo: null, act: FV.serverTimestamp() });
+          let participantes, casillas;
+          try { participantes = validarParticipantes(body.participantes); casillas = validarCasillas(body.casillas); } catch (e) { throw msg(e.message); }
+          tx.set(CFG, { activa, participantes, casillas, sorteo: null, act: FV.serverTimestamp() });
         });
         return res.json(await datosAdmin());
       }
@@ -250,12 +256,12 @@ function crear(ctx) {
         const n = await db.runTransaction(async (tx) => {
           const c = cfgDe(await tx.get(CFG));
           if (c.sorteo) throw msg("La ruleta ya se sorteó.", 409);
-          const premios = validarPremios(c.premios), part = validarParticipantes(c.participantes);
+          const casillas = validarCasillas(c.casillas), part = validarParticipantes(c.participantes), u = unidadesCasillas(casillas);
           if (!part.length) throw msg("Agrega al menos un participante y guarda antes de sortear.");
-          if (premios.length !== part.length) throw msg("Tiene que haber un premio por participante (" + part.length + " participantes, " + premios.length + " premios). Revisa y guarda.");
-          if (premios.some((x) => !x.item)) throw msg("Elige el item de todos los premios y guarda antes de sortear.");
-          const toca = sortear(part, premios, tirar), porId = {};
-          premios.forEach((x) => { porId[x.id] = x; });
+          if (!casillas.length || !casillas[0].item) throw msg("Elige el item del premio mayor (casilla 1) y guarda antes de sortear.");
+          if (u !== part.length) throw msg("Tiene que haber un regalo por participante: hay " + part.length + " participantes y " + u + " unidades. Ajusta las unidades y guarda.");
+          const toca = sortear(part, casillas, tirar), porId = {};
+          casillas.forEach((x) => { if (x.item) porId[x.id] = { id: x.id, valor: x.item.p, item: x.item }; });
           part.forEach((x) => {
             if (!toca[x.uid]) return;
             tx.set(PR(x.uid), { uid: x.uid, nombre: x.nombre, monto: x.monto, premio: porId[toca[x.uid]], estado: "ganado", visto: false, code: "", motivo: "", creado: FV.serverTimestamp() });
@@ -305,4 +311,4 @@ function trasEnvioRegalo(estadoPanel) {
   return null;
 }
 
-module.exports = { crear, trasEnvioRegalo, PRESUPUESTO, MIN_PREMIO, MAX_PREMIO, puros: { validarParticipantes, validarPremios, repartir, sortear, opciones, itemAEnviar, itemLimpio, trasEnvioRegalo } };
+module.exports = { crear, trasEnvioRegalo, PRESUPUESTO, MAX_CASILLAS, puros: { validarParticipantes, validarCasillas, costoCasillas, unidadesCasillas, aportes, sortear, opciones, itemAEnviar, itemLimpio, trasEnvioRegalo } };

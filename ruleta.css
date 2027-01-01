@@ -81,3 +81,4 @@ html.rl-abierta { overflow: hidden; }
 @media (max-width: 480px) { .rl-caja { padding: 24px 14px 16px; } .rl-flota { left: 12px; bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { .rl-fondo, .rl-gano.entra, .rl-flota { animation: none; } }
 .rla-otro { align-self: center; font-size: 18px !important; min-width: 44px; min-height: 44px; }
+.rla-mayor { border: 1px solid color-mix(in srgb, var(--yellow) 60%, transparent); background: color-mix(in srgb, var(--yellow) 8%, transparent); }
