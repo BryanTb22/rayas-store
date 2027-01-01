@@ -17,6 +17,7 @@ const ia = require("./ia");
 const ventas = require("./ventas");
 const bonos = require("./bonos");
 const ofertas = require("./ofertas");
+const ruleta = require("./ruleta");
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -475,6 +476,18 @@ exports.seguirOfertas = onSchedule({ schedule: "every 5 minutes", timeZone: "Ame
         const o = await tx.get(d.ref);
         if (!o.exists || o.data().status !== "enviado") return false;   // ya lo movió otro (o el admin): nada
         const p = o.data();
+        // 🎡 Regalo de la ruleta: no hay saldo que devolver. Si venció, el regalo vuelve a "ganado" y se puede canjear otra vez.
+        if (p.regalo) {
+          const rg = ruleta.trasEnvioRegalo(estados[d.id]);
+          if (!rg) return false;
+          const prRef = p.uid ? db.doc("rayas_ruleta_premios/" + p.uid) : null, pr = prRef ? await tx.get(prRef) : null;
+          const cambio = { status: rg.orden, actualizado: FV.serverTimestamp(), envio: estados[d.id] };
+          if (rg.motivo) cambio.motivo = rg.motivo;
+          if (rg.orden === "entregado") cambio.entregadoEn = FV.serverTimestamp();
+          tx.update(d.ref, cambio);
+          if (pr && pr.exists && pr.data().code === d.id) tx.update(prRef, Object.assign({ estado: rg.premio, motivo: rg.motivo, actualizado: FV.serverTimestamp() }, rg.premio === "ganado" ? { code: "" } : {}));
+          return true;
+        }
         const cambio = { status: paso.status, actualizado: FV.serverTimestamp(), envio: estados[d.id] };
         if (paso.motivo) cambio.motivo = paso.motivo;
         if (paso.devolver && p.uid) {
@@ -967,6 +980,8 @@ exports.preciosSteam = onRequest(
 
 /* ---------- Caja gratis de Rayas: ver functions/caja.js ---------- */
 exports.caja = require("./caja").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, ipDeLaPeticion }).caja;
+/* ---------- 🎡 Ruleta de regalos (solo Rayas): premios de 🔥 Ofertas para los que recargaron, ver ruleta.js ---------- */
+exports.ruleta = ruleta.crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID, dentroDelLimite, OFERTAS_KEY, ofertas, sets }).ruleta;
 
 /* ---------- Entrar con Steam (OpenID): ver functions/steamlogin.js y STEAM_LOGIN.md ---------- */
 Object.assign(exports, require("./steamlogin").crear({ admin, db, onRequest, REGION, ORIGENES, uidDeLaPeticion, ADMIN_UID }));
