@@ -2336,7 +2336,7 @@
     if (!flyerOn() || admin.puede) return;
     try { if (localStorage.getItem(FLYER_NO) || sessionStorage.getItem(FLYER_VISTO)) return; } catch (e) { return; }
     setTimeout(function () {
-      if (modal || admin.puede || vistaActual === "caja" || vistaActual === "ofertas" || /^#ofertas/.test(location.hash)) return;   // no tapar otra ventana que ya esté abierta, ni la Caja gratis ni 🔥 Ofertas (ahí se paga con saldo)
+      if (modal || admin.puede || document.querySelector(".rl-fondo") || vistaActual === "caja" || vistaActual === "ofertas" || /^#ofertas/.test(location.hash)) return;   // no tapar otra ventana que ya esté abierta, ni la Caja gratis ni 🔥 Ofertas (ahí se paga con saldo)
       try { sessionStorage.setItem(FLYER_VISTO, "1"); } catch (e) { /* nada */ }
       modal = { tipo: "flyer" }; render();
     }, 1500);
@@ -4527,9 +4527,9 @@
       '<div class="ulist">' + (filas || '<p class="hint">' + (fl === "pendiente" ? "🎉 No hay reclamos pendientes." : "No hay reclamos aquí.") + '</p>') + '</div>' +
       '<div class="fbtns"><button class="btn btn-ghost btn-sm" type="button" data-a="recRecargar">↻ Actualizar</button></div></div>';
   }
-  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", bonos: "🎁 Bonos y códigos", caja: "📦 Caja gratis", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
+  var TABS_ADMIN = { bot: "🤖 Bot de Steam", setsCat: "🎁 Catálogo de sets", setsStk: "📦 Stock", setsPed: "📋 Pedidos y clientes", config: "⚙ Configuración", premios: "🎟 Premios", parts: "🎫 Participantes", mensual: "🏆 Sorteo del mes", usuarios: "👥 Usuarios y saldo", bonos: "🎁 Bonos y códigos", caja: "📦 Caja gratis", ruleta: "🎡 Ruleta de regalos", items: "🧩 Items", compras: "📥 Compras", pedidos: "🛒 Pedidos", pagina: "📝 Textos y contactos", pub: "🖼 Publicaciones", reclamos: "📕 Reclamos", ventas: "📊 Ventas", vskins: "💰 Vender skins" };
   function seccionAdmin() { var v = vistaActual; return v === "rifas" ? "rifas" : (v === "comprar" || v === "vender") ? "items" : v === "sets" ? "sets" : "inicio"; }
-  function tabsDeSeccion(sc) { var l = tabsBase(sc); if (window.cajaGratis && l.indexOf("bonos") >= 0) l.splice(l.indexOf("bonos") + 1, 0, "caja"); return l; }
+  function tabsDeSeccion(sc) { var l = tabsBase(sc); if (window.cajaGratis && l.indexOf("bonos") >= 0) l.splice(l.indexOf("bonos") + 1, 0, "caja"); if (window.ruletaRegalo && l.indexOf("usuarios") >= 0) l.splice(l.indexOf("usuarios") + 1, 0, "ruleta"); return l; }
   function tabsBase(sc) { return sc === "sets" ? ["setsCat", "setsStk", "setsPed"] : sc === "rifas" ? ["config", "premios", "parts", "mensual", "usuarios", "bonos", "pagina", "reclamos"] : sc === "items" ? ["config", "ventas", "items", "pedidos", "bot", "vskins", "compras", "usuarios", "bonos", "pub", "reclamos"] : ["config", "ventas", "usuarios", "bonos", "pagina", "pub", "reclamos"]; }
   /* ---- Bot de Steam (módulo compartido bot-panel.js) ---- */
   function tabBot() {
@@ -4545,7 +4545,7 @@
     if (admin.editando) cuerpo = '<div class="drawer-cnt">' + formPremio() + '</div>';
     else cuerpo = '<div class="tabs" role="tablist">' +
       lista.map(function (k) { return '<button class="tab" role="tab" type="button" data-a="tab" data-t="' + k + '" aria-selected="' + (admin.tab === k) + '">' + (k === "config" && sc === "inicio" ? "⚙ Configuraciones principales" : TABS_ADMIN[k]) + '</button>'; }).join("") +
-      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : admin.tab === "bonos" ? tabBonos() : admin.tab === "caja" ? window.cajaGratis.adminHtml() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
+      '</div><div class="drawer-cnt">' + (sc === "sets" ? '<div id="setsAdminSlot" data-t="' + esc(admin.tab) + '"></div>' : admin.tab === "config" ? tabConfig(sc) : admin.tab === "pagina" ? tabPagina() : (admin.tab === "usuarios" ? tabUsuarios() : admin.tab === "bonos" ? tabBonos() : admin.tab === "caja" ? window.cajaGratis.adminHtml() : admin.tab === "ruleta" ? window.ruletaRegalo.adminHtml() : (admin.tab === "items" ? tabItems() : (admin.tab === "compras" ? tabCompras() : admin.tab === "vskins" ? tabVskins() : admin.tab === "pub" ? tabPub() : admin.tab === "bot" ? tabBot() : admin.tab === "pedidos" ? tabPedidos() : admin.tab === "reclamos" ? tabReclamos() : admin.tab === "ventas" ? tabVentas() : admin.tab === "mensual" ? tabMensual() : admin.tab === "parts" ? listaParticipantes() : listaPremios())))) + '</div>';
     return '<aside class="drawer adm" role="dialog" aria-label="Panel de administración">' +
       '<div class="drawer-head"><h2>' + titulo + '</h2><div class="drawer-acts"><button class="btn btn-ghost btn-sm peligro" type="button" data-a="salir" title="Cerrar la sesión de administrador">⎋ Cerrar sesión</button><button class="btn btn-ghost btn-sm" type="button" data-a="cerrar">Cerrar panel</button></div></div>' +
       '<div class="drawer-body' + (admin.editando ? '' : ' rail') + '">' + cuerpo + '</div>' +
@@ -5865,6 +5865,9 @@
   /* Anuncio de promo de primera recarga: quitado (11/11/2026). */
   if (window.cajaGratis) window.cajaGratis.iniciar({ sesion: uidSesion, token: token, perfil: function () { return cuenta.perfil; }, admin: function () { return admin.puede; }, steam: steamIr,
     imgTag: imgTag, hidratar: hidratarImgs, items: function () { return items.lista; }, cargarItems: cargarItems, errSimple: errSimple, render: function () { render(); } });
+  // 🎡 Ruleta de regalos (ruleta.js, solo Rayas): sale sola al ganador cuando entra con su cuenta.
+  if (window.ruletaRegalo) window.ruletaRegalo.iniciar({ sesion: uidSesion, token: token, perfil: function () { return cuenta.perfil; }, admin: function () { return admin.puede; },
+    render: function () { render(); }, errSimple: errSimple, waLink: waLink });
   aplicarRutaCatalogo();
   if (/^#\/?comprar(\/|$)/.test(location.hash)) restaurarCatalogo();   // recargó estando en el catálogo
   render();

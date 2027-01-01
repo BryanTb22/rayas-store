@@ -1,0 +1,82 @@
+/* 🎡 Ruleta de regalos (ruleta.js). Usa los colores y letras de la tienda. */
+html.rl-abierta { overflow: hidden; }
+.rl-fondo { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 35%, rgba(255, 170, 50, .22), transparent 60%), rgba(3, 6, 18, .86); animation: rl-fade .25s ease-out; }
+.rl-caja { position: relative; width: min(460px, 100%); padding: 28px 22px 22px; border-radius: 18px; text-align: center; color: var(--muted);
+  background: linear-gradient(180deg, var(--raised), var(--panel)); border: 2px solid color-mix(in srgb, var(--yellow) 65%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--yellow) 12%, transparent), 0 24px 60px rgba(0, 0, 0, .6), 0 0 80px rgba(255, 160, 40, .25); }
+.rl-caja h2 { margin: 2px 0 8px; font-family: var(--title); font-size: clamp(22px, 6vw, 28px); line-height: 1.15; color: var(--yellow); overflow-wrap: anywhere; }
+.rl-caja p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
+.rl-caja b { color: var(--fg); }
+.rl-caja :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.rl-caja [tabindex="-1"]:focus { outline: none; }
+.rl-caja .btn:disabled { opacity: .5; cursor: not-allowed; }
+.rl-pre { font-family: var(--num); font-size: 20px !important; letter-spacing: .12em; text-transform: uppercase; color: var(--fg); margin-bottom: 0 !important; }
+.rl-x { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  background: transparent; color: var(--fg); font-size: 16px; cursor: pointer; }
+.rl-x:disabled { opacity: .3; cursor: not-allowed; }
+
+/* la rueda */
+.rl-rueda { position: relative; width: min(320px, 100%); margin: 6px auto 16px; aspect-ratio: 1; }
+.rl-svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(255, 180, 60, .3)); }
+.rl-giro { transform-origin: 0 0; }
+.rl-txt { font: 700 15px var(--body); fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, .55); stroke-width: 3px; }
+.rl-txt.osc { fill: #1d1100; stroke: rgba(255, 255, 255, .35); }
+.rl-centro { font-size: 26px; }
+.rl-flecha { position: absolute; top: -6px; left: 50%; z-index: 1; width: 0; height: 0; transform: translateX(-50%);
+  border-left: 16px solid transparent; border-right: 16px solid transparent; border-top: 30px solid var(--yellow); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+.rl-girar { min-width: 220px; font-size: 17px; }
+
+/* el premio */
+.rl-gano.entra { animation: rl-entra .5s cubic-bezier(.2, .9, .25, 1.25); }
+.rl-foto { margin: 4px auto 10px; width: min(300px, 90%); aspect-ratio: 256 / 170; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 200, 80, .35), rgba(0, 0, 0, .25) 70%); border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent); }
+.rl-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rl-valor { font-size: 14px !important; }
+.rl-ok { color: var(--ok) !important; }
+.rl-err { color: var(--danger) !important; }
+.rl-aviso { color: var(--yellow-2) !important; }
+.rl-canje { display: grid; gap: 8px; text-align: left; margin: 6px 0 12px; }
+.rl-canje label { font-size: 14px; font-weight: 700; color: var(--fg); }
+.rl-canje input { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
+  background: var(--bg); color: var(--fg); font: 14px var(--body); }
+.rl-ayuda { font-size: 13px; color: var(--muted); }
+.rl-canje .btn { justify-self: stretch; }
+.rl-ops { text-align: left; margin-bottom: 10px; }
+.rl-ops > p { color: var(--yellow-2); }
+.rl-op { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-height: 52px; margin-bottom: 6px; padding: 6px 10px;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); background: var(--bg); color: var(--fg); font: 14px var(--body); text-align: left; cursor: pointer; }
+.rl-op img { width: 64px; height: 42px; object-fit: cover; border-radius: 6px; }
+.rl-op b { font-weight: 600; overflow-wrap: anywhere; }
+.rl-op.on { border-color: var(--yellow); box-shadow: 0 0 0 2px color-mix(in srgb, var(--yellow) 45%, transparent); }
+.rl-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.rl-demo { margin: 12px 0 0 !important; padding: 8px; border: 1px dashed var(--muted); border-radius: 8px; font-size: 13px !important; }
+
+/* botón flotante "Canjear mi regalo" */
+.rl-flota { position: fixed; left: 16px; bottom: 16px; z-index: 900; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 18px;
+  border-radius: 999px; border: 2px solid var(--yellow-2); background: linear-gradient(180deg, var(--yellow), #e89a12); color: var(--on-yellow);
+  font: 700 15px var(--body); cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 24px rgba(255, 190, 60, .45); animation: rl-late 2.4s ease-in-out infinite; }
+.rl-flota:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+
+/* panel admin */
+.rla-lista { display: grid; gap: 6px; margin: 8px 0 12px; }
+.rla-fila { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.rla-nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rla-nom small { display: block; font-weight: 400; color: var(--muted); }
+.rla-monto { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rla-monto input { width: 96px; min-height: 38px; }
+.rla-sub { margin: 14px 0 0; font-size: 15px; }
+.rla-premios { display: grid; gap: 8px; margin: 10px 0; }
+.rla-pr { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.rla-pr > div { display: grid; gap: 4px; min-width: 0; }
+.rla-pr select { width: 100%; min-height: 38px; }
+.rla-pr small { color: var(--muted); overflow-wrap: anywhere; }
+.rla-img { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; grid-row: span 1; }
+.rla-pr:not(:has(.rla-img))::before { content: ""; width: 72px; height: 48px; border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--fg) 25%, transparent); }
+.rla-mal { color: var(--danger) !important; }
+
+@keyframes rl-fade { from { opacity: 0; } }
+@keyframes rl-entra { from { opacity: 0; transform: scale(.85); } }
+@keyframes rl-late { 50% { transform: scale(1.05); } }
+@media (max-width: 480px) { .rl-caja { padding: 24px 14px 16px; } .rl-flota { left: 12px; bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { .rl-fondo, .rl-gano.entra, .rl-flota { animation: none; } }
