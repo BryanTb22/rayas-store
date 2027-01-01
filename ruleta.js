@@ -235,7 +235,7 @@
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && raiz) cerrar(); });
 
   /* ---------- pestaña del panel admin ---------- */
-  var A = { d: null, part: [], premios: [], activa: false, msg: "", ok: false, cargando: false, guardando: false, buscar: "", seguro: "", cambios: false };
+  var A = { d: null, part: [], premios: [], activa: false, msg: "", ok: false, cargando: false, guardando: false, buscar: "", seguro: "", cambios: false, ejemplo: 5 };
   function admPedir(body) {
     A.cargando = true; A.msg = ""; app.render();
     return pedir(body).then(function (j) { A.cargando = false; recibir(j); if (j.sorteados != null) { A.ok = true; A.msg = "¡Sorteo hecho! " + j.sorteados + " clientes ganaron un regalo. Prende la ruleta para que la vean."; } app.render(); return j; })
@@ -249,7 +249,11 @@
   }
   function sorteada() { return !!(A.d && A.d.config.sorteo); }
   function usuario(uid) { return (A.d.usuarios || []).filter(function (u) { return u.uid === uid; })[0]; }
-  function nivelTxt(k) { return k === 0 ? "Premio mayor · para el que más recargó" : "Premio " + (k + 1); }
+  function nivelTxt(k) {
+    if (k) return "Premio " + (k + 1) + (A.part.length > 1 && !sorteada() ? " · se sortea" : "");
+    var l = A.part.filter(function (x) { return Number(x.monto) > 0; }).sort(function (a, b) { return Number(b.monto) - Number(a.monto); });
+    return "Premio mayor · " + (l.length ? "para " + l[0].nombre + " (el que más recargó)" : "para el que más recargó");
+  }
   function candidatos(val) { return (A.d.ofertas || []).filter(function (x) { return x.p <= val + 1e-9 && x.p >= val * 0.5; }).sort(function (a, b) { return b.p - a.p; }); }
   /* Montos sugeridos (igual que repartir() de functions/ruleta.js): todos ganan, el primero un poco más, la suma hasta S/ 200. */
   function repartir(n) {
@@ -268,13 +272,26 @@
     A.premios = repartir(A.part.length).map(function (val, k) { var it = viejos[k] && viejos[k].item; return { valor: val, item: it && it.p <= val + 1e-9 ? it : null }; });
   }
   function totalValor() { return Math.round(A.premios.reduce(function (s, p) { return s + (Number(p.valor) || 0); }, 0) * 100) / 100; }
-  function autoElegir() {
+  // Para cada regalo, el item más caro que entra en su monto (sin repetir si se puede).
+  function elegirItems(l) {
     var usados = {};
-    A.premios.forEach(function (p) {
+    l.forEach(function (p) {
       var c = candidatos(p.valor), x = c.filter(function (i) { return !usados[i.n]; })[0] || c[0];
       if (x) { p.item = x; usados[x.n] = true; }
     });
-    A.cambios = true;
+    return l;
+  }
+  function autoElegir() { elegirItems(A.premios); A.cambios = true; }
+  // Sin participantes todavía: cómo quedarían los regalos con N clientes (solo para mirar; no se guarda).
+  function ejemplo() { return elegirItems(repartir(A.ejemplo).map(function (val) { return { valor: val, item: null }; })); }
+  function ejemploHtml() {
+    var l = ejemplo(), R = A.d.reglas || { presupuesto: 200 }, hay = (A.d.ofertas || []).length, min = hay ? Math.min.apply(null, A.d.ofertas.map(function (x) { return x.p; })) : 0;
+    return '<div class="grp"><h3>2. Regalos</h3><p class="hint">Cuando agregues participantes se arma un regalo para cada uno. Mientras tanto, mira cómo quedarían con ' +
+      '<label class="rla-monto"><input type="number" min="1" max="20" step="1" data-rla-ejemplo value="' + A.ejemplo + '" aria-label="Cantidad de clientes del ejemplo"></label> clientes (solo es un ejemplo, no se guarda):</p>' +
+      (A.d.ofertasErr ? '<p class="hint rla-mal">' + esc(A.d.ofertasErr) + '</p>' : '<p class="hint">Hay <b>' + hay + '</b> items del panel para regalar' + (hay ? ', desde ' + sol(min) : '') + '.</p>') +
+      '<div class="rla-premios">' + l.map(function (p, k) {
+        return '<div class="rla-pr">' + foto(p.item && p.item.f, "rla-img") + '<div><b>' + sol(p.valor) + ' · ' + nivelTxt(k) + '</b><small>' + (p.item ? esc(p.item.n) + ' · hoy ' + sol(p.item.p) : '<span class="rla-mal">No hay item de ese valor ahora</span>') + '</small></div></div>';
+      }).join("") + '</div><p class="hint">Total: <b>' + sol(l.reduce(function (s, p) { return s + p.valor; }, 0)) + '</b> de S/ ' + R.presupuesto + ' · costo real de los items hoy: <b>' + sol(l.reduce(function (s, p) { return s + (p.item ? p.item.p : 0); }, 0)) + '</b>. Qué regalo le toca a cada cliente se sabe al tocar 🎲 Sortear (el del que más recargó es siempre el primero).</p></div>';
   }
   function costo() { return A.premios.reduce(function (s, p) { return s + (p.item ? p.item.p : 0); }, 0); }
   function topTxt() {
@@ -298,7 +315,7 @@
   }
   function premiosHtml() {
     var lock = sorteada(), R = A.d.reglas || { presupuesto: 200, min: 1, max: 60 }, tv = totalValor();
-    if (!A.premios.length) return '<div class="grp"><h3>2. Regalos</h3><p class="hint">Agrega participantes: se arma un regalo para cada uno.</p></div>';
+    if (!A.premios.length) return ejemploHtml();
     return '<div class="grp"><h3>2. Regalos (' + A.premios.length + ') · uno para cada participante</h3><p class="hint">Los montos se reparten solos: el que más recargó se lleva el más grande (un poco más que los demás) y entre todos no pasan de S/ ' + R.presupuesto + '. Puedes cambiarlos a mano. Los items son de 🔥 Ofertas, también los de menos de S/ 10: al canjear, el panel lo compra y lo manda solo a su trade link. Si ya se vendió, el cliente elige otro que valga lo mismo o menos.</p>' +
       (A.d.ofertasErr ? '<p class="hint rla-mal">' + esc(A.d.ofertasErr) + '</p>' : '') +
       (lock ? '' : '<div class="fbtns"><button type="button" class="btn btn-ghost btn-sm" data-rla="auto"' + ((A.d.ofertas || []).length ? '' : ' disabled') + '>✨ Elegir los items automático</button><button type="button" class="btn btn-ghost btn-sm" data-rla="repartir">↺ Repartir los montos de nuevo</button><button type="button" class="btn btn-ghost btn-sm" data-rla="recargar">↻ Traer ofertas de nuevo</button></div>') +
@@ -347,7 +364,7 @@
   }
   function previa() {
     if (!A.d) return;
-    var l = A.premios.length ? A.premios : repartir(5).map(function (val) { return { valor: val, item: null }; });   // sin participantes: 5 de ejemplo
+    var l = A.premios.length ? A.premios : ejemplo();   // sin participantes: el ejemplo de arriba
     var p = l[0], r = l.map(function (x, k) { return { id: "p" + (k + 1), v: x.valor, n: x.item ? x.item.n : "", f: x.item ? x.item.f : "" }; });
     v.demo = true; v.trade = "";
     info = { activa: true, tiene: true, rueda: r, premio: { id: "p1", valor: p.valor, item: p.item || { n: "Item de ejemplo", f: "" }, estado: "ganado", visto: false } };
@@ -381,7 +398,9 @@
   });
   // Al terminar de escribir un monto: se quita el item si ya no cabe y se repinta (la lista de items cambia con el monto).
   document.addEventListener("change", function (ev) {
-    var t = ev.target; if (!A.d || !t.hasAttribute || !t.hasAttribute("data-rla-valor")) return;
+    var t = ev.target; if (!A.d || !t.hasAttribute) return;
+    if (t.hasAttribute("data-rla-ejemplo")) { A.ejemplo = Math.max(1, Math.min(20, Math.round(Number(t.value)) || 5)); app.render(); return; }
+    if (!t.hasAttribute("data-rla-valor")) return;
     var p = A.premios[Number(t.getAttribute("data-rla-valor"))], val = Math.round(Number(String(t.value).replace(",", ".")) * 100) / 100;
     p.valor = val > 0 ? val : 0;
     if (p.item && p.item.p > p.valor + 1e-9) p.item = null;
